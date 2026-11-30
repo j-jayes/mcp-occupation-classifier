@@ -8046,7 +8046,9 @@ execution of Python bytecode.</p>
   <code>sys.maxsize</code> in Python, <code>Int.MAX_VALUE</code> in Kotlin.</li>
 <li><code>save_input_blobs_as_artifacts</code>: When <code>True</code>, saves input blobs (e.g.,
   uploaded files) as run artifacts for debugging and auditing. Deprecated in
-  Python in favor of <code>SaveFilesAsArtifactsPlugin</code>.</li>
+  Python in favor of <code>SaveFilesAsArtifactsPlugin</code>. In Go, set the
+  <code>SaveInputBlobsAsArtifacts</code> field of <code>agent.RunConfig</code> to <code>true</code>. The runner
+  needs an artifact service for the setting to take effect.</li>
 <li><code>custom_metadata</code>: A <code>dict[str, Any]</code> of arbitrary metadata attached to the
   invocation, useful for tracing or logging.</li>
 <li><code>service_tier</code>: Selects the serving capacity for the run's model calls. ADK

@@ -25,7 +25,7 @@
 - [Local Provider](https://gofastmcp.com/docs/servers/providers/local.md): The default provider for decorator-registered components
 - [Filesystem Provider](https://gofastmcp.com/docs/servers/providers/filesystem.md): Automatic component discovery from Python files
 - [MCP Proxy Provider](https://gofastmcp.com/docs/servers/providers/proxy.md): Source components from other MCP servers
-- [Skills over MCP](https://gofastmcp.com/docs/servers/skills.md): Serve agent skills from a FastMCP server so every agent reads the same copy.
+- [Skills over MCP](https://gofastmcp.com/docs/servers/skills.md): Define agent skills in Python, generate dynamic skills at runtime, and serve user-specific instructions over MCP.
 - [Composing Servers](https://gofastmcp.com/docs/servers/composition.md): Combine multiple servers into one
 - [Custom Providers](https://gofastmcp.com/docs/servers/providers/custom.md): Build providers that source components from any data source
 - [User Elicitation](https://gofastmcp.com/docs/servers/elicitation.md): Ask users for input while a tool is running, on both the handshake and modern protocols.
@@ -41,6 +41,7 @@
 - [Storage Backends](https://gofastmcp.com/docs/servers/storage-backends.md): Configure persistent and distributed storage for caching and OAuth state management
 - [Session State](https://gofastmcp.com/docs/servers/sessions.md): Persist state across requests on stateless connections.
 - [Server Extensions](https://gofastmcp.com/docs/servers/extensions.md): Add negotiated protocol features to a server without forking the framework.
+- [Events](https://gofastmcp.com/docs/servers/events.md): Let clients learn that something happened on your server by subscribing to event types.
 - [Background Tasks](https://gofastmcp.com/docs/servers/tasks.md): Run long-running tools asynchronously with progress tracking
 - [Versioning](https://gofastmcp.com/docs/servers/versioning.md): Serve multiple API versions from a single codebase
 - [Authentication](https://gofastmcp.com/docs/servers/auth/authentication.md): Secure your FastMCP server with flexible authentication patterns, from simple API keys to full OAuth 2.1 integration with external identity providers.
@@ -159,6 +160,7 @@
 - [generative](https://gofastmcp.com/docs/python-sdk/fastmcp-apps-generative.md)
 - [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-__init__.md)
 - [apps_dev](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-apps_dev.md)
+- [apps_dev_log](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-apps_dev_log.md)
 - [apps_dev_security](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-apps_dev_security.md)
 - [auth](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-auth.md)
 - [cimd](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-cimd.md)
@@ -173,6 +175,7 @@
 - [output](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-deploy-output.md)
 - [state](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-deploy-state.md)
 - [discovery](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-discovery.md)
+- [events](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-events.md)
 - [generate](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-generate.md)
 - [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-install-__init__.md)
 - [claude_code](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-install-claude_code.md)
@@ -215,6 +218,12 @@
 - [memory](https://gofastmcp.com/docs/python-sdk/fastmcp-client-transports-memory.md)
 - [sse](https://gofastmcp.com/docs/python-sdk/fastmcp-client-transports-sse.md)
 - [stdio](https://gofastmcp.com/docs/python-sdk/fastmcp-client-transports-stdio.md)
+- [code_mode](https://gofastmcp.com/docs/python-sdk/fastmcp-experimental-client-code_mode.md)
+- [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-experimental-events-__init__.md)
+- [client](https://gofastmcp.com/docs/python-sdk/fastmcp-experimental-events-client.md)
+- [extension](https://gofastmcp.com/docs/python-sdk/fastmcp-experimental-events-extension.md)
+- [models](https://gofastmcp.com/docs/python-sdk/fastmcp-experimental-events-models.md)
+- [subscription](https://gofastmcp.com/docs/python-sdk/fastmcp-experimental-events-subscription.md)
 - [code_mode](https://gofastmcp.com/docs/python-sdk/fastmcp-experimental-transforms-code_mode.md)
 - [jev_search](https://gofastmcp.com/docs/python-sdk/fastmcp-experimental-transforms-jev_search.md)
 - [base](https://gofastmcp.com/docs/python-sdk/fastmcp-prompts-base.md)
@@ -234,6 +243,7 @@
 - [consent](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-oauth_proxy-consent.md)
 - [models](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-oauth_proxy-models.md)
 - [proxy](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-oauth_proxy-proxy.md)
+- [revocation](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-oauth_proxy-revocation.md)
 - [ui](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-oauth_proxy-ui.md)
 - [upstream](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-oauth_proxy-upstream.md)
 - [oidc_proxy](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-oidc_proxy.md)
@@ -279,6 +289,7 @@
 - [response_limiting](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-response_limiting.md)
 - [timing](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-timing.md)
 - [tool_injection](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-tool_injection.md)
+- [usage](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-usage.md)
 - [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-server-mixins-__init__.md)
 - [extensions](https://gofastmcp.com/docs/python-sdk/fastmcp-server-mixins-extensions.md)
 - [lifespan](https://gofastmcp.com/docs/python-sdk/fastmcp-server-mixins-lifespan.md)
