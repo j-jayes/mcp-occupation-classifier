@@ -41,7 +41,7 @@
 - [Storage Backends](https://gofastmcp.com/docs/servers/storage-backends.md): Configure persistent and distributed storage for caching and OAuth state management
 - [Session State](https://gofastmcp.com/docs/servers/sessions.md): Persist state across requests on stateless connections.
 - [Server Extensions](https://gofastmcp.com/docs/servers/extensions.md): Add negotiated protocol features to a server without forking the framework.
-- [Events](https://gofastmcp.com/docs/servers/events.md): Let clients learn that something happened on your server by subscribing to event types.
+- [Events](https://gofastmcp.com/docs/servers/events.md): Tell clients that something happened, by letting them subscribe to event types your server declares.
 - [Background Tasks](https://gofastmcp.com/docs/servers/tasks.md): Run long-running tools asynchronously with progress tracking
 - [Versioning](https://gofastmcp.com/docs/servers/versioning.md): Serve multiple API versions from a single codebase
 - [Authentication](https://gofastmcp.com/docs/servers/auth/authentication.md): Secure your FastMCP server with flexible authentication patterns, from simple API keys to full OAuth 2.1 integration with external identity providers.
