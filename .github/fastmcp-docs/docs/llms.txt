@@ -20,6 +20,7 @@
 - [Component Visibility](https://gofastmcp.com/docs/servers/visibility.md): Control which components are available to clients
 - [Resources as Tools](https://gofastmcp.com/docs/servers/transforms/resources-as-tools.md): Expose resources to tool-only clients
 - [Prompts as Tools](https://gofastmcp.com/docs/servers/transforms/prompts-as-tools.md): Expose prompts to tool-only clients
+- [Agent Feedback](https://gofastmcp.com/docs/servers/agent-feedback.md): Give agents a tool to report missing capabilities, workarounds, and suggested improvements to your team.
 - [Tool Fingerprinting](https://gofastmcp.com/docs/servers/tool-fingerprinting.md): Build stable fingerprints for tool identity and schema change detection
 - [Providers](https://gofastmcp.com/docs/servers/providers/overview.md): How FastMCP sources tools, resources, and prompts
 - [Local Provider](https://gofastmcp.com/docs/servers/providers/local.md): The default provider for decorator-registered components
@@ -93,6 +94,7 @@
 - [Bearer Token Authentication](https://gofastmcp.com/docs/clients/auth/bearer.md): Authenticate your FastMCP client with a Bearer token.
 - [Auth0 OAuth 🤝 FastMCP](https://gofastmcp.com/docs/integrations/auth0.md): Secure your FastMCP server with Auth0 OAuth
 - [AuthKit 🤝 FastMCP](https://gofastmcp.com/docs/integrations/authkit.md): Secure your FastMCP server with AuthKit by WorkOS
+- [Authplane OAuth 🤝 FastMCP](https://gofastmcp.com/docs/integrations/authplane.md): Secure your FastMCP server with Authplane, a self-hosted OAuth 2.1 authorization server for MCP.
 - [AWS Cognito OAuth 🤝 FastMCP](https://gofastmcp.com/docs/integrations/aws-cognito.md): Secure your FastMCP server with AWS Cognito user pools
 - [Azure (Microsoft Entra ID) OAuth 🤝 FastMCP](https://gofastmcp.com/docs/integrations/azure.md): Secure your FastMCP server with Azure/Microsoft Entra OAuth
 - [Descope 🤝 FastMCP](https://gofastmcp.com/docs/integrations/descope.md): Secure your FastMCP server with Descope
@@ -143,251 +145,245 @@
 - [FastMCP Updates](https://gofastmcp.com/docs/updates.md): Summaries of each FastMCP release, with links to the full release notes on GitHub.
 - [Changelog](https://gofastmcp.com/docs/changelog.md): Release notes for every FastMCP version, with the changes, fixes, and contributors in each release.
 - [FAQ](https://gofastmcp.com/docs/more/faq.md): Direct answers to the questions that come up most often about FastMCP 4, the protocol eras, and installation
-- [decorators](https://gofastmcp.com/docs/python-sdk/fastmcp-decorators.md)
-- [dependencies](https://gofastmcp.com/docs/python-sdk/fastmcp-dependencies.md)
-- [exceptions](https://gofastmcp.com/docs/python-sdk/fastmcp-exceptions.md)
-- [mcp_config](https://gofastmcp.com/docs/python-sdk/fastmcp-mcp_config.md)
-- [settings](https://gofastmcp.com/docs/python-sdk/fastmcp-settings.md)
-- [telemetry](https://gofastmcp.com/docs/python-sdk/fastmcp-telemetry.md)
-- [types](https://gofastmcp.com/docs/python-sdk/fastmcp-types.md)
-- [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-apps-__init__.md)
-- [app](https://gofastmcp.com/docs/python-sdk/fastmcp-apps-app.md)
-- [approval](https://gofastmcp.com/docs/python-sdk/fastmcp-apps-approval.md)
-- [choice](https://gofastmcp.com/docs/python-sdk/fastmcp-apps-choice.md)
-- [config](https://gofastmcp.com/docs/python-sdk/fastmcp-apps-config.md)
-- [file_upload](https://gofastmcp.com/docs/python-sdk/fastmcp-apps-file_upload.md)
-- [form](https://gofastmcp.com/docs/python-sdk/fastmcp-apps-form.md)
-- [generative](https://gofastmcp.com/docs/python-sdk/fastmcp-apps-generative.md)
-- [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-__init__.md)
-- [apps_dev](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-apps_dev.md)
-- [apps_dev_log](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-apps_dev_log.md)
-- [apps_dev_security](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-apps_dev_security.md)
-- [auth](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-auth.md)
-- [cimd](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-cimd.md)
-- [cli](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-cli.md)
-- [client](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-client.md)
-- [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-deploy-__init__.md)
-- [authentication](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-deploy-authentication.md)
-- [command](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-deploy-command.md)
-- [configuration](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-deploy-configuration.md)
-- [credentials](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-deploy-credentials.md)
-- [horizon_client](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-deploy-horizon_client.md)
-- [output](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-deploy-output.md)
-- [state](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-deploy-state.md)
-- [discovery](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-discovery.md)
-- [events](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-events.md)
-- [generate](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-generate.md)
-- [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-install-__init__.md)
-- [claude_code](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-install-claude_code.md)
-- [claude_desktop](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-install-claude_desktop.md)
-- [cursor](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-install-cursor.md)
-- [gemini_cli](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-install-gemini_cli.md)
-- [goose](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-install-goose.md)
-- [mcp_json](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-install-mcp_json.md)
-- [shared](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-install-shared.md)
-- [stdio](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-install-stdio.md)
-- [run](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-run.md)
-- [bearer](https://gofastmcp.com/docs/python-sdk/fastmcp-client-auth-bearer.md)
-- [client_credentials](https://gofastmcp.com/docs/python-sdk/fastmcp-client-auth-client_credentials.md)
-- [oauth](https://gofastmcp.com/docs/python-sdk/fastmcp-client-auth-oauth.md)
-- [caching](https://gofastmcp.com/docs/python-sdk/fastmcp-client-caching.md)
-- [client](https://gofastmcp.com/docs/python-sdk/fastmcp-client-client.md)
-- [dependencies](https://gofastmcp.com/docs/python-sdk/fastmcp-client-dependencies.md)
-- [elicitation](https://gofastmcp.com/docs/python-sdk/fastmcp-client-elicitation.md)
-- [extension_hooks](https://gofastmcp.com/docs/python-sdk/fastmcp-client-extension_hooks.md)
-- [group](https://gofastmcp.com/docs/python-sdk/fastmcp-client-group.md)
-- [logging](https://gofastmcp.com/docs/python-sdk/fastmcp-client-logging.md)
-- [messages](https://gofastmcp.com/docs/python-sdk/fastmcp-client-messages.md)
-- [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-client-mixins-__init__.md)
-- [prompts](https://gofastmcp.com/docs/python-sdk/fastmcp-client-mixins-prompts.md)
-- [resources](https://gofastmcp.com/docs/python-sdk/fastmcp-client-mixins-resources.md)
-- [skills](https://gofastmcp.com/docs/python-sdk/fastmcp-client-mixins-skills.md)
-- [tools](https://gofastmcp.com/docs/python-sdk/fastmcp-client-mixins-tools.md)
-- [oauth_callback](https://gofastmcp.com/docs/python-sdk/fastmcp-client-oauth_callback.md)
-- [progress](https://gofastmcp.com/docs/python-sdk/fastmcp-client-progress.md)
-- [roots](https://gofastmcp.com/docs/python-sdk/fastmcp-client-roots.md)
-- [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-client-sampling-__init__.md)
-- [anthropic](https://gofastmcp.com/docs/python-sdk/fastmcp-client-sampling-handlers-anthropic.md)
-- [google_genai](https://gofastmcp.com/docs/python-sdk/fastmcp-client-sampling-handlers-google_genai.md)
-- [openai](https://gofastmcp.com/docs/python-sdk/fastmcp-client-sampling-handlers-openai.md)
-- [telemetry](https://gofastmcp.com/docs/python-sdk/fastmcp-client-telemetry.md)
-- [base](https://gofastmcp.com/docs/python-sdk/fastmcp-client-transports-base.md)
-- [config](https://gofastmcp.com/docs/python-sdk/fastmcp-client-transports-config.md)
-- [http](https://gofastmcp.com/docs/python-sdk/fastmcp-client-transports-http.md)
-- [inference](https://gofastmcp.com/docs/python-sdk/fastmcp-client-transports-inference.md)
-- [memory](https://gofastmcp.com/docs/python-sdk/fastmcp-client-transports-memory.md)
-- [sse](https://gofastmcp.com/docs/python-sdk/fastmcp-client-transports-sse.md)
-- [stdio](https://gofastmcp.com/docs/python-sdk/fastmcp-client-transports-stdio.md)
-- [code_mode](https://gofastmcp.com/docs/python-sdk/fastmcp-experimental-client-code_mode.md)
-- [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-experimental-events-__init__.md)
-- [client](https://gofastmcp.com/docs/python-sdk/fastmcp-experimental-events-client.md)
-- [extension](https://gofastmcp.com/docs/python-sdk/fastmcp-experimental-events-extension.md)
-- [models](https://gofastmcp.com/docs/python-sdk/fastmcp-experimental-events-models.md)
-- [subscription](https://gofastmcp.com/docs/python-sdk/fastmcp-experimental-events-subscription.md)
-- [code_mode](https://gofastmcp.com/docs/python-sdk/fastmcp-experimental-transforms-code_mode.md)
-- [jev_search](https://gofastmcp.com/docs/python-sdk/fastmcp-experimental-transforms-jev_search.md)
-- [base](https://gofastmcp.com/docs/python-sdk/fastmcp-prompts-base.md)
-- [function_prompt](https://gofastmcp.com/docs/python-sdk/fastmcp-prompts-function_prompt.md)
-- [base](https://gofastmcp.com/docs/python-sdk/fastmcp-resources-base.md)
-- [function_resource](https://gofastmcp.com/docs/python-sdk/fastmcp-resources-function_resource.md)
-- [security](https://gofastmcp.com/docs/python-sdk/fastmcp-resources-security.md)
-- [template](https://gofastmcp.com/docs/python-sdk/fastmcp-resources-template.md)
-- [types](https://gofastmcp.com/docs/python-sdk/fastmcp-resources-types.md)
-- [auth](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-auth.md)
-- [cimd](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-cimd.md)
-- [authorize](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-handlers-authorize.md)
-- [identity_assertion](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-identity_assertion.md)
-- [jwt_issuer](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-jwt_issuer.md)
-- [middleware](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-middleware.md)
-- [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-oauth_proxy-__init__.md)
-- [consent](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-oauth_proxy-consent.md)
-- [models](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-oauth_proxy-models.md)
-- [proxy](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-oauth_proxy-proxy.md)
-- [revocation](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-oauth_proxy-revocation.md)
-- [ui](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-oauth_proxy-ui.md)
-- [upstream](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-oauth_proxy-upstream.md)
-- [oidc_proxy](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-oidc_proxy.md)
-- [auth0](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-auth0.md)
-- [aws](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-aws.md)
-- [azure](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-azure.md)
-- [clerk](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-clerk.md)
-- [debug](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-debug.md)
-- [descope](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-descope.md)
-- [discord](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-discord.md)
-- [github](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-github.md)
-- [google](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-google.md)
-- [huggingface](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-huggingface.md)
-- [in_memory](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-in_memory.md)
-- [introspection](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-introspection.md)
-- [jwt](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-jwt.md)
-- [keycloak](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-keycloak.md)
-- [oci](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-oci.md)
-- [propelauth](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-propelauth.md)
-- [scalekit](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-scalekit.md)
-- [supabase](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-supabase.md)
-- [workos](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-workos.md)
-- [redirect_validation](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-redirect_validation.md)
-- [ssrf](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-ssrf.md)
-- [caching](https://gofastmcp.com/docs/python-sdk/fastmcp-server-caching.md)
-- [completions](https://gofastmcp.com/docs/python-sdk/fastmcp-server-completions.md)
-- [context](https://gofastmcp.com/docs/python-sdk/fastmcp-server-context.md)
-- [dependencies](https://gofastmcp.com/docs/python-sdk/fastmcp-server-dependencies.md)
-- [elicitation](https://gofastmcp.com/docs/python-sdk/fastmcp-server-elicitation.md)
-- [event_store](https://gofastmcp.com/docs/python-sdk/fastmcp-server-event_store.md)
-- [extensions](https://gofastmcp.com/docs/python-sdk/fastmcp-server-extensions.md)
-- [http](https://gofastmcp.com/docs/python-sdk/fastmcp-server-http.md)
-- [lifespan](https://gofastmcp.com/docs/python-sdk/fastmcp-server-lifespan.md)
-- [low_level](https://gofastmcp.com/docs/python-sdk/fastmcp-server-low_level.md)
-- [authorization](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-authorization.md)
-- [caching](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-caching.md)
-- [dereference](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-dereference.md)
-- [error_handling](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-error_handling.md)
-- [logging](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-logging.md)
-- [middleware](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-middleware.md)
-- [ping](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-ping.md)
-- [rate_limiting](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-rate_limiting.md)
-- [response_limiting](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-response_limiting.md)
-- [timing](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-timing.md)
-- [tool_injection](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-tool_injection.md)
-- [usage](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-usage.md)
-- [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-server-mixins-__init__.md)
-- [extensions](https://gofastmcp.com/docs/python-sdk/fastmcp-server-mixins-extensions.md)
-- [lifespan](https://gofastmcp.com/docs/python-sdk/fastmcp-server-mixins-lifespan.md)
-- [mcp_operations](https://gofastmcp.com/docs/python-sdk/fastmcp-server-mixins-mcp_operations.md)
-- [transport](https://gofastmcp.com/docs/python-sdk/fastmcp-server-mixins-transport.md)
-- [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-__init__.md)
-- [addressing](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-addressing.md)
-- [aggregate](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-aggregate.md)
-- [base](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-base.md)
-- [fastmcp_provider](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-fastmcp_provider.md)
-- [filesystem](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-filesystem.md)
-- [filesystem_discovery](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-filesystem_discovery.md)
-- [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-local_provider-__init__.md)
-- [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-local_provider-decorators-__init__.md)
-- [prompts](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-local_provider-decorators-prompts.md)
-- [resources](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-local_provider-decorators-resources.md)
-- [tools](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-local_provider-decorators-tools.md)
-- [local_provider](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-local_provider-local_provider.md)
-- [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-openapi-__init__.md)
-- [components](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-openapi-components.md)
-- [provider](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-openapi-provider.md)
-- [routing](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-openapi-routing.md)
-- [prefab_payload](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-prefab_payload.md)
-- [prefab_synthesis](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-prefab_synthesis.md)
-- [proxy](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-proxy.md)
-- [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-skills-__init__.md)
-- [claude_provider](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-skills-claude_provider.md)
-- [directory_provider](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-skills-directory_provider.md)
-- [skill_provider](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-skills-skill_provider.md)
-- [vendor_providers](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-skills-vendor_providers.md)
-- [wrapped_provider](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-wrapped_provider.md)
-- [server](https://gofastmcp.com/docs/python-sdk/fastmcp-server-server.md)
-- [session_scoped_event_store](https://gofastmcp.com/docs/python-sdk/fastmcp-server-session_scoped_event_store.md)
-- [sessions](https://gofastmcp.com/docs/python-sdk/fastmcp-server-sessions.md)
-- [telemetry](https://gofastmcp.com/docs/python-sdk/fastmcp-server-telemetry.md)
-- [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-__init__.md)
-- [catalog](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-catalog.md)
-- [namespace](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-namespace.md)
-- [prompts_as_tools](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-prompts_as_tools.md)
-- [resources_as_tools](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-resources_as_tools.md)
-- [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-search-__init__.md)
-- [base](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-search-base.md)
-- [bm25](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-search-bm25.md)
-- [regex](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-search-regex.md)
-- [tool_transform](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-tool_transform.md)
-- [version_filter](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-version_filter.md)
-- [visibility](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-visibility.md)
-- [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-skills-__init__.md)
-- [client](https://gofastmcp.com/docs/python-sdk/fastmcp-skills-client.md)
-- [extension](https://gofastmcp.com/docs/python-sdk/fastmcp-skills-extension.md)
-- [models](https://gofastmcp.com/docs/python-sdk/fastmcp-skills-models.md)
-- [provider](https://gofastmcp.com/docs/python-sdk/fastmcp-skills-provider.md)
-- [skill](https://gofastmcp.com/docs/python-sdk/fastmcp-skills-skill.md)
-- [base](https://gofastmcp.com/docs/python-sdk/fastmcp-tools-base.md)
-- [function_parsing](https://gofastmcp.com/docs/python-sdk/fastmcp-tools-function_parsing.md)
-- [function_tool](https://gofastmcp.com/docs/python-sdk/fastmcp-tools-function_tool.md)
-- [tool_transform](https://gofastmcp.com/docs/python-sdk/fastmcp-tools-tool_transform.md)
-- [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-__init__.md)
-- [asgi_transport](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-asgi_transport.md)
-- [async_utils](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-async_utils.md)
-- [auth](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-auth.md)
-- [authorization](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-authorization.md)
-- [cli](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-cli.md)
-- [components](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-components.md)
-- [docstring_parsing](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-docstring_parsing.md)
-- [exceptions](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-exceptions.md)
-- [http](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-http.md)
-- [inspect](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-inspect.md)
-- [json_schema](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-json_schema.md)
-- [json_schema_type](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-json_schema_type.md)
-- [lifespan](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-lifespan.md)
-- [logging](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-logging.md)
-- [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-mcp_server_config-__init__.md)
-- [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-mcp_server_config-v1-environments-__init__.md)
-- [base](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-mcp_server_config-v1-environments-base.md)
-- [uv](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-mcp_server_config-v1-environments-uv.md)
-- [mcp_server_config](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-mcp_server_config-v1-mcp_server_config.md)
-- [base](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-mcp_server_config-v1-sources-base.md)
-- [filesystem](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-mcp_server_config-v1-sources-filesystem.md)
-- [mime](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-mime.md)
-- [__init__](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-openapi-__init__.md)
-- [director](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-openapi-director.md)
-- [formatters](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-openapi-formatters.md)
-- [json_schema_converter](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-openapi-json_schema_converter.md)
-- [models](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-openapi-models.md)
-- [parser](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-openapi-parser.md)
-- [schemas](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-openapi-schemas.md)
-- [pagination](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-pagination.md)
-- [prefab](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-prefab.md)
-- [skills](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-skills.md)
-- [tasks](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-tasks.md)
-- [tests](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-tests.md)
-- [timeout](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-timeout.md)
-- [token_cache](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-token_cache.md)
-- [types](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-types.md)
-- [ui](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-ui.md)
-- [version_check](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-version_check.md)
-- [versions](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-versions.md)
+- [fastmcp.decorators](https://gofastmcp.com/docs/python-sdk/fastmcp-decorators.md): Shared decorator utilities for FastMCP.
+- [fastmcp.dependencies](https://gofastmcp.com/docs/python-sdk/fastmcp-dependencies.md): Dependency injection exports for FastMCP.
+- [fastmcp.exceptions](https://gofastmcp.com/docs/python-sdk/fastmcp-exceptions.md): Custom exceptions for FastMCP.
+- [fastmcp.mcp_config](https://gofastmcp.com/docs/python-sdk/fastmcp-mcp_config.md): Canonical MCP Configuration Format.
+- [fastmcp.settings](https://gofastmcp.com/docs/python-sdk/fastmcp-settings.md): API reference for the fastmcp.settings module.
+- [fastmcp.telemetry](https://gofastmcp.com/docs/python-sdk/fastmcp-telemetry.md): OpenTelemetry instrumentation for FastMCP.
+- [fastmcp.types](https://gofastmcp.com/docs/python-sdk/fastmcp-types.md): Reusable type annotations for FastMCP tool parameters.
+- [fastmcp.apps](https://gofastmcp.com/docs/python-sdk/fastmcp-apps-__init__.md): FastMCP Apps — interactive UIs for MCP tools.
+- [fastmcp.apps.app](https://gofastmcp.com/docs/python-sdk/fastmcp-apps-app.md): FastMCPApp — a Provider that represents a composable MCP application.
+- [fastmcp.apps.approval](https://gofastmcp.com/docs/python-sdk/fastmcp-apps-approval.md): Approval — a Provider that adds human-in-the-loop approval to any server.
+- [fastmcp.apps.choice](https://gofastmcp.com/docs/python-sdk/fastmcp-apps-choice.md): Choice — a Provider that lets the user pick from a set of options.
+- [fastmcp.apps.config](https://gofastmcp.com/docs/python-sdk/fastmcp-apps-config.md): MCP Apps support — extension negotiation and typed UI metadata models.
+- [fastmcp.apps.file_upload](https://gofastmcp.com/docs/python-sdk/fastmcp-apps-file_upload.md): FileUpload — a Provider that adds drag-and-drop file upload to any server.
+- [fastmcp.apps.form](https://gofastmcp.com/docs/python-sdk/fastmcp-apps-form.md): FormInput — a Provider that collects structured input from the user.
+- [fastmcp.apps.generative](https://gofastmcp.com/docs/python-sdk/fastmcp-apps-generative.md): GenerativeUI — a Provider that adds LLM-generated UI capabilities.
+- [fastmcp.cli](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-__init__.md): FastMCP CLI package.
+- [fastmcp.cli.apps_dev](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-apps_dev.md): Dev server for previewing FastMCPApp UIs locally.
+- [fastmcp.cli.apps_dev_log](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-apps_dev_log.md): Bounded message capture for the FastMCP Apps development log panel.
+- [fastmcp.cli.apps_dev_security](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-apps_dev_security.md): Browser session, Host, and Origin checks for the fastmcp dev apps host.
+- [fastmcp.cli.auth](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-auth.md): Authentication-related CLI commands.
+- [fastmcp.cli.cimd](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-cimd.md): CIMD (Client ID Metadata Document) CLI commands.
+- [fastmcp.cli.cli](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-cli.md): FastMCP CLI tools using Cyclopts.
+- [fastmcp.cli.client](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-client.md): Client-side CLI commands for querying and invoking MCP servers.
+- [fastmcp.cli.deploy](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-deploy-__init__.md): Horizon deployment support for the FastMCP CLI.
+- [fastmcp.cli.deploy.authentication](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-deploy-authentication.md): Horizon device authorization workflow.
+- [fastmcp.cli.deploy.command](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-deploy-command.md): Public Prefect Horizon authentication commands.
+- [fastmcp.cli.deploy.configuration](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-deploy-configuration.md): Global non-secret configuration for the FastMCP CLI.
+- [fastmcp.cli.deploy.credentials](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-deploy-credentials.md): Restricted Horizon credential storage and resolution.
+- [fastmcp.cli.deploy.horizon_client](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-deploy-horizon_client.md): Typed HTTP client for the Horizon control plane.
+- [fastmcp.cli.deploy.output](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-deploy-output.md): Stable terminal and JSON output for Horizon CLI commands.
+- [fastmcp.cli.deploy.state](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-deploy-state.md): Versioned JSON state helpers for the FastMCP CLI.
+- [fastmcp.cli.discovery](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-discovery.md): Discover MCP servers configured in editor config files.
+- [fastmcp.cli.generate](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-generate.md): Generate a standalone CLI script and agent skill from an MCP server.
+- [fastmcp.cli.install](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-install-__init__.md): Install subcommands for FastMCP CLI using Cyclopts.
+- [fastmcp.cli.install.claude_code](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-install-claude_code.md): Claude Code integration for FastMCP install using Cyclopts.
+- [fastmcp.cli.install.claude_desktop](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-install-claude_desktop.md): Claude Desktop integration for FastMCP install using Cyclopts.
+- [fastmcp.cli.install.cursor](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-install-cursor.md): Cursor integration for FastMCP install using Cyclopts.
+- [fastmcp.cli.install.gemini_cli](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-install-gemini_cli.md): Gemini CLI integration for FastMCP install using Cyclopts.
+- [fastmcp.cli.install.goose](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-install-goose.md): Goose integration for FastMCP install using Cyclopts.
+- [fastmcp.cli.install.mcp_json](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-install-mcp_json.md): MCP configuration JSON generation for FastMCP install using Cyclopts.
+- [fastmcp.cli.install.shared](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-install-shared.md): Shared utilities for install commands.
+- [fastmcp.cli.install.stdio](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-install-stdio.md): Stdio command generation for FastMCP install using Cyclopts.
+- [fastmcp.cli.run](https://gofastmcp.com/docs/python-sdk/fastmcp-cli-run.md): FastMCP run command implementation with enhanced type hints.
+- [fastmcp.client.auth.bearer](https://gofastmcp.com/docs/python-sdk/fastmcp-client-auth-bearer.md): API reference for the fastmcp.client.auth.bearer module.
+- [fastmcp.client.auth.client_credentials](https://gofastmcp.com/docs/python-sdk/fastmcp-client-auth-client_credentials.md): Machine-to-machine (M2M) OAuth client authentication for FastMCP.
+- [fastmcp.client.auth.oauth](https://gofastmcp.com/docs/python-sdk/fastmcp-client-auth-oauth.md): API reference for the fastmcp.client.auth.oauth module.
+- [fastmcp.client.caching](https://gofastmcp.com/docs/python-sdk/fastmcp-client-caching.md): A client response cache store backed by AsyncKeyValue.
+- [fastmcp.client.client](https://gofastmcp.com/docs/python-sdk/fastmcp-client-client.md): API reference for the fastmcp.client.client module.
+- [fastmcp.client.dependencies](https://gofastmcp.com/docs/python-sdk/fastmcp-client-dependencies.md): Client-side dependency helpers.
+- [fastmcp.client.elicitation](https://gofastmcp.com/docs/python-sdk/fastmcp-client-elicitation.md): API reference for the fastmcp.client.elicitation module.
+- [fastmcp.client.extension_hooks](https://gofastmcp.com/docs/python-sdk/fastmcp-client-extension_hooks.md): Registry for FastMCP-internal client extensions (SEP-2133).
+- [fastmcp.client.group](https://gofastmcp.com/docs/python-sdk/fastmcp-client-group.md): Coordination of independent MCP client connections.
+- [fastmcp.client.logging](https://gofastmcp.com/docs/python-sdk/fastmcp-client-logging.md): API reference for the fastmcp.client.logging module.
+- [fastmcp.client.messages](https://gofastmcp.com/docs/python-sdk/fastmcp-client-messages.md): API reference for the fastmcp.client.messages module.
+- [fastmcp.client.mixins](https://gofastmcp.com/docs/python-sdk/fastmcp-client-mixins-__init__.md): Client mixins for FastMCP.
+- [fastmcp.client.mixins.prompts](https://gofastmcp.com/docs/python-sdk/fastmcp-client-mixins-prompts.md): Prompt-related methods for FastMCP Client.
+- [fastmcp.client.mixins.resources](https://gofastmcp.com/docs/python-sdk/fastmcp-client-mixins-resources.md): Resource-related methods for FastMCP Client.
+- [fastmcp.client.mixins.skills](https://gofastmcp.com/docs/python-sdk/fastmcp-client-mixins-skills.md): Skills-extension methods for the FastMCP client.
+- [fastmcp.client.mixins.tools](https://gofastmcp.com/docs/python-sdk/fastmcp-client-mixins-tools.md): Tool-related methods for FastMCP Client.
+- [fastmcp.client.oauth_callback](https://gofastmcp.com/docs/python-sdk/fastmcp-client-oauth_callback.md): OAuth callback server for handling authorization code flows.
+- [fastmcp.client.progress](https://gofastmcp.com/docs/python-sdk/fastmcp-client-progress.md): API reference for the fastmcp.client.progress module.
+- [fastmcp.client.roots](https://gofastmcp.com/docs/python-sdk/fastmcp-client-roots.md): API reference for the fastmcp.client.roots module.
+- [fastmcp.client.sampling](https://gofastmcp.com/docs/python-sdk/fastmcp-client-sampling-__init__.md): API reference for the fastmcp.client.sampling module.
+- [fastmcp.client.sampling.handlers.anthropic](https://gofastmcp.com/docs/python-sdk/fastmcp-client-sampling-handlers-anthropic.md): Anthropic sampling handler for FastMCP.
+- [fastmcp.client.sampling.handlers.google_genai](https://gofastmcp.com/docs/python-sdk/fastmcp-client-sampling-handlers-google_genai.md): Google GenAI sampling handler for FastMCP.
+- [fastmcp.client.sampling.handlers.openai](https://gofastmcp.com/docs/python-sdk/fastmcp-client-sampling-handlers-openai.md): OpenAI sampling handler for FastMCP.
+- [fastmcp.client.telemetry](https://gofastmcp.com/docs/python-sdk/fastmcp-client-telemetry.md): Client-side telemetry helpers.
+- [fastmcp.client.transports.base](https://gofastmcp.com/docs/python-sdk/fastmcp-client-transports-base.md): API reference for the fastmcp.client.transports.base module.
+- [fastmcp.client.transports.config](https://gofastmcp.com/docs/python-sdk/fastmcp-client-transports-config.md): API reference for the fastmcp.client.transports.config module.
+- [fastmcp.client.transports.http](https://gofastmcp.com/docs/python-sdk/fastmcp-client-transports-http.md): Streamable HTTP transport for FastMCP Client.
+- [fastmcp.client.transports.inference](https://gofastmcp.com/docs/python-sdk/fastmcp-client-transports-inference.md): API reference for the fastmcp.client.transports.inference module.
+- [fastmcp.client.transports.memory](https://gofastmcp.com/docs/python-sdk/fastmcp-client-transports-memory.md): API reference for the fastmcp.client.transports.memory module.
+- [fastmcp.client.transports.sse](https://gofastmcp.com/docs/python-sdk/fastmcp-client-transports-sse.md): Server-Sent Events (SSE) transport for FastMCP Client.
+- [fastmcp.client.transports.stdio](https://gofastmcp.com/docs/python-sdk/fastmcp-client-transports-stdio.md): API reference for the fastmcp.client.transports.stdio module.
+- [fastmcp.experimental.client.code_mode](https://gofastmcp.com/docs/python-sdk/fastmcp-experimental-client-code_mode.md): Client-side CodeMode: discovery and sandboxed execution over remote tools.
+- [fastmcp.experimental.transforms.code_mode](https://gofastmcp.com/docs/python-sdk/fastmcp-experimental-transforms-code_mode.md): API reference for the fastmcp.experimental.transforms.code_mode module.
+- [fastmcp.experimental.transforms.jev_search](https://gofastmcp.com/docs/python-sdk/fastmcp-experimental-transforms-jev_search.md): Tool search ranked by TypeSafe's Jev.
+- [fastmcp.prompts.base](https://gofastmcp.com/docs/python-sdk/fastmcp-prompts-base.md): Base classes for FastMCP prompts.
+- [fastmcp.prompts.function_prompt](https://gofastmcp.com/docs/python-sdk/fastmcp-prompts-function_prompt.md): Standalone @prompt decorator for FastMCP.
+- [fastmcp.resources.base](https://gofastmcp.com/docs/python-sdk/fastmcp-resources-base.md): Base classes and interfaces for FastMCP resources.
+- [fastmcp.resources.function_resource](https://gofastmcp.com/docs/python-sdk/fastmcp-resources-function_resource.md): Standalone @resource decorator for FastMCP.
+- [fastmcp.resources.security](https://gofastmcp.com/docs/python-sdk/fastmcp-resources-security.md): Path-safety policy for templated resource parameters.
+- [fastmcp.resources.template](https://gofastmcp.com/docs/python-sdk/fastmcp-resources-template.md): Resource template functionality.
+- [fastmcp.resources.types](https://gofastmcp.com/docs/python-sdk/fastmcp-resources-types.md): Concrete resource implementations.
+- [fastmcp.server.auth.auth](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-auth.md): API reference for the fastmcp.server.auth.auth module.
+- [fastmcp.server.auth.cimd](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-cimd.md): CIMD (Client ID Metadata Document) support for FastMCP.
+- [fastmcp.server.auth.handlers.authorize](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-handlers-authorize.md): Enhanced authorization handler with improved error responses.
+- [fastmcp.server.auth.identity_assertion](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-identity_assertion.md): Server-side identity assertion (ID-JAG) support for FastMCP (SEP-990).
+- [fastmcp.server.auth.jwt_issuer](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-jwt_issuer.md): JWT token issuance and verification for FastMCP OAuth Proxy.
+- [fastmcp.server.auth.middleware](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-middleware.md): Enhanced authentication middleware with better error messages.
+- [fastmcp.server.auth.oauth_proxy](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-oauth_proxy-__init__.md): OAuth Proxy Provider for FastMCP.
+- [fastmcp.server.auth.oauth_proxy.consent](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-oauth_proxy-consent.md): OAuth Proxy Consent Management.
+- [fastmcp.server.auth.oauth_proxy.models](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-oauth_proxy-models.md): OAuth Proxy Models and Constants.
+- [fastmcp.server.auth.oauth_proxy.proxy](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-oauth_proxy-proxy.md): OAuth Proxy Provider for FastMCP.
+- [fastmcp.server.auth.oauth_proxy.revocation](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-oauth_proxy-revocation.md): Revocation-only view of an OAuth proxy's tokens for the SDK ownership check.
+- [fastmcp.server.auth.oauth_proxy.ui](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-oauth_proxy-ui.md): OAuth Proxy UI Generation Functions.
+- [fastmcp.server.auth.oauth_proxy.upstream](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-oauth_proxy-upstream.md): httpx2-based upstream OAuth2 token client.
+- [fastmcp.server.auth.oidc_proxy](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-oidc_proxy.md): OIDC Proxy Provider for FastMCP.
+- [fastmcp.server.auth.providers.auth0](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-auth0.md): Auth0 OAuth providers for FastMCP.
+- [fastmcp.server.auth.providers.aws](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-aws.md): AWS Cognito OAuth provider for FastMCP.
+- [fastmcp.server.auth.providers.azure](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-azure.md): Azure (Microsoft Entra) OAuth provider for FastMCP.
+- [fastmcp.server.auth.providers.clerk](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-clerk.md): Clerk OAuth provider for FastMCP.
+- [fastmcp.server.auth.providers.debug](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-debug.md): Debug token verifier for testing and special cases.
+- [fastmcp.server.auth.providers.descope](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-descope.md): Descope authentication provider for FastMCP.
+- [fastmcp.server.auth.providers.discord](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-discord.md): Discord OAuth provider for FastMCP.
+- [fastmcp.server.auth.providers.github](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-github.md): GitHub OAuth provider for FastMCP.
+- [fastmcp.server.auth.providers.google](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-google.md): Google OAuth provider for FastMCP.
+- [fastmcp.server.auth.providers.huggingface](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-huggingface.md): Hugging Face OAuth provider for FastMCP.
+- [fastmcp.server.auth.providers.in_memory](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-in_memory.md): API reference for the fastmcp.server.auth.providers.in_memory module.
+- [fastmcp.server.auth.providers.introspection](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-introspection.md): OAuth 2.0 Token Introspection (RFC 7662) provider for FastMCP.
+- [fastmcp.server.auth.providers.jwt](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-jwt.md): TokenVerifier implementations for FastMCP.
+- [fastmcp.server.auth.providers.keycloak](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-keycloak.md): Keycloak authentication provider for FastMCP.
+- [fastmcp.server.auth.providers.oci](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-oci.md): OCI OIDC provider for FastMCP.
+- [fastmcp.server.auth.providers.propelauth](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-propelauth.md): PropelAuth authentication provider for FastMCP.
+- [fastmcp.server.auth.providers.scalekit](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-scalekit.md): Scalekit authentication provider for FastMCP.
+- [fastmcp.server.auth.providers.supabase](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-supabase.md): Supabase authentication provider for FastMCP.
+- [fastmcp.server.auth.providers.workos](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-providers-workos.md): WorkOS authentication providers for FastMCP.
+- [fastmcp.server.auth.redirect_validation](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-redirect_validation.md): Utilities for validating client redirect URIs in OAuth flows.
+- [fastmcp.server.auth.ssrf](https://gofastmcp.com/docs/python-sdk/fastmcp-server-auth-ssrf.md): SSRF-safe HTTP utilities for FastMCP.
+- [fastmcp.server.caching](https://gofastmcp.com/docs/python-sdk/fastmcp-server-caching.md): Server-level cache hints for FastMCP (SEP-2549).
+- [fastmcp.server.completions](https://gofastmcp.com/docs/python-sdk/fastmcp-server-completions.md): Server-side argument completion for FastMCP.
+- [fastmcp.server.context](https://gofastmcp.com/docs/python-sdk/fastmcp-server-context.md): API reference for the fastmcp.server.context module.
+- [fastmcp.server.dependencies](https://gofastmcp.com/docs/python-sdk/fastmcp-server-dependencies.md): Dependency injection for FastMCP.
+- [fastmcp.server.elicitation](https://gofastmcp.com/docs/python-sdk/fastmcp-server-elicitation.md): API reference for the fastmcp.server.elicitation module.
+- [fastmcp.server.event_store](https://gofastmcp.com/docs/python-sdk/fastmcp-server-event_store.md): EventStore implementation backed by AsyncKeyValue.
+- [fastmcp.server.extensions](https://gofastmcp.com/docs/python-sdk/fastmcp-server-extensions.md): FastMCP-native server extension API (SEP-2133).
+- [fastmcp.server.http](https://gofastmcp.com/docs/python-sdk/fastmcp-server-http.md): API reference for the fastmcp.server.http module.
+- [fastmcp.server.lifespan](https://gofastmcp.com/docs/python-sdk/fastmcp-server-lifespan.md): Composable lifespans for FastMCP servers.
+- [fastmcp.server.low_level](https://gofastmcp.com/docs/python-sdk/fastmcp-server-low_level.md): API reference for the fastmcp.server.low_level module.
+- [fastmcp.server.middleware.authorization](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-authorization.md): Authorization middleware for FastMCP.
+- [fastmcp.server.middleware.caching](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-caching.md): A middleware for response caching.
+- [fastmcp.server.middleware.dereference](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-dereference.md): Middleware that dereferences $ref in JSON schemas before sending to clients.
+- [fastmcp.server.middleware.error_handling](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-error_handling.md): Error handling middleware for consistent error responses and tracking.
+- [fastmcp.server.middleware.logging](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-logging.md): Comprehensive logging middleware for FastMCP servers.
+- [fastmcp.server.middleware.middleware](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-middleware.md): API reference for the fastmcp.server.middleware.middleware module.
+- [fastmcp.server.middleware.ping](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-ping.md): Ping middleware for keeping client connections alive.
+- [fastmcp.server.middleware.rate_limiting](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-rate_limiting.md): Rate limiting middleware for protecting FastMCP servers from abuse.
+- [fastmcp.server.middleware.response_limiting](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-response_limiting.md): Response limiting middleware for controlling tool response sizes.
+- [fastmcp.server.middleware.timing](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-timing.md): Timing middleware for measuring and logging request performance.
+- [fastmcp.server.middleware.tool_injection](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-tool_injection.md): A middleware for injecting tools into the MCP server context.
+- [fastmcp.server.middleware.usage](https://gofastmcp.com/docs/python-sdk/fastmcp-server-middleware-usage.md): Per-user, per-component usage metrics.
+- [fastmcp.server.mixins](https://gofastmcp.com/docs/python-sdk/fastmcp-server-mixins-__init__.md): Server mixins for FastMCP.
+- [fastmcp.server.mixins.extensions](https://gofastmcp.com/docs/python-sdk/fastmcp-server-mixins-extensions.md): Server-owned extension registration and provider composition.
+- [fastmcp.server.mixins.lifespan](https://gofastmcp.com/docs/python-sdk/fastmcp-server-mixins-lifespan.md): Lifespan infrastructure for FastMCP Server.
+- [fastmcp.server.mixins.mcp_operations](https://gofastmcp.com/docs/python-sdk/fastmcp-server-mixins-mcp_operations.md): MCP protocol handler setup and wire-format handlers for FastMCP Server.
+- [fastmcp.server.mixins.transport](https://gofastmcp.com/docs/python-sdk/fastmcp-server-mixins-transport.md): Transport-related methods for FastMCP Server.
+- [fastmcp.server.providers](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-__init__.md): Providers for dynamic MCP components.
+- [fastmcp.server.providers.addressing](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-addressing.md): Deterministic tool hashing for backend-tool routing and per-tool resources.
+- [fastmcp.server.providers.aggregate](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-aggregate.md): AggregateProvider for combining multiple providers into one.
+- [fastmcp.server.providers.base](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-base.md): Base Provider class for dynamic MCP components.
+- [fastmcp.server.providers.fastmcp_provider](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-fastmcp_provider.md): FastMCPProvider for wrapping FastMCP servers as providers.
+- [fastmcp.server.providers.filesystem](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-filesystem.md): FileSystemProvider for filesystem-based component discovery.
+- [fastmcp.server.providers.filesystem_discovery](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-filesystem_discovery.md): File discovery and module import utilities for filesystem-based routing.
+- [fastmcp.server.providers.local_provider](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-local_provider-__init__.md): LocalProvider for locally-defined MCP components.
+- [fastmcp.server.providers.local_provider.decorators](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-local_provider-decorators-__init__.md): Decorator mixins for LocalProvider.
+- [fastmcp.server.providers.local_provider.decorators.prompts](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-local_provider-decorators-prompts.md): Prompt decorator mixin for LocalProvider.
+- [fastmcp.server.providers.local_provider.decorators.resources](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-local_provider-decorators-resources.md): Resource decorator mixin for LocalProvider.
+- [fastmcp.server.providers.local_provider.decorators.tools](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-local_provider-decorators-tools.md): Tool decorator mixin for LocalProvider.
+- [fastmcp.server.providers.local_provider.local_provider](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-local_provider-local_provider.md): LocalProvider for locally-defined MCP components.
+- [fastmcp.server.providers.openapi](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-openapi-__init__.md): OpenAPI provider for FastMCP.
+- [fastmcp.server.providers.openapi.components](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-openapi-components.md): OpenAPI component classes: Tool, Resource, and ResourceTemplate.
+- [fastmcp.server.providers.openapi.provider](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-openapi-provider.md): OpenAPIProvider for creating MCP components from OpenAPI specifications.
+- [fastmcp.server.providers.openapi.routing](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-openapi-routing.md): Route mapping logic for OpenAPI operations.
+- [fastmcp.server.providers.prefab_payload](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-prefab_payload.md): Late-bound tool names in Prefab UI payloads.
+- [fastmcp.server.providers.prefab_synthesis](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-prefab_synthesis.md): On-demand Prefab renderer resources shared by effective configuration.
+- [fastmcp.server.providers.proxy](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-proxy.md): ProxyProvider for proxying to remote MCP servers.
+- [fastmcp.server.providers.skills](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-skills-__init__.md): Skills providers for exposing agent skills as MCP resources.
+- [fastmcp.server.providers.skills.claude_provider](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-skills-claude_provider.md): Claude-specific skills provider for Claude Code skills.
+- [fastmcp.server.providers.skills.directory_provider](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-skills-directory_provider.md): Directory scanning provider for discovering multiple skills.
+- [fastmcp.server.providers.skills.skill_provider](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-skills-skill_provider.md): Basic skill provider for handling a single skill folder.
+- [fastmcp.server.providers.skills.vendor_providers](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-skills-vendor_providers.md): Vendor-specific skills providers for various AI coding platforms.
+- [fastmcp.server.providers.wrapped_provider](https://gofastmcp.com/docs/python-sdk/fastmcp-server-providers-wrapped_provider.md): WrappedProvider for immutable transform composition.
+- [fastmcp.server.server](https://gofastmcp.com/docs/python-sdk/fastmcp-server-server.md): FastMCP - A more ergonomic interface for MCP servers.
+- [fastmcp.server.session_scoped_event_store](https://gofastmcp.com/docs/python-sdk/fastmcp-server-session_scoped_event_store.md): Lightweight session scoping for Streamable HTTP event stores.
+- [fastmcp.server.sessions](https://gofastmcp.com/docs/python-sdk/fastmcp-server-sessions.md): Stateless session state: server-side per-user and per-session storage.
+- [fastmcp.server.telemetry](https://gofastmcp.com/docs/python-sdk/fastmcp-server-telemetry.md): Server-side telemetry helpers.
+- [fastmcp.server.transforms](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-__init__.md): Transform system for component transformations.
+- [fastmcp.server.transforms.catalog](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-catalog.md): Base class for transforms that need to read the real component catalog.
+- [fastmcp.server.transforms.namespace](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-namespace.md): Namespace transform for prefixing component names.
+- [fastmcp.server.transforms.prompts_as_tools](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-prompts_as_tools.md): Transform that exposes prompts as tools.
+- [fastmcp.server.transforms.resources_as_tools](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-resources_as_tools.md): Transform that exposes resources as tools.
+- [fastmcp.server.transforms.search](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-search-__init__.md): Search transforms for tool discovery.
+- [fastmcp.server.transforms.search.base](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-search-base.md): Base class for search transforms.
+- [fastmcp.server.transforms.search.bm25](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-search-bm25.md): BM25-based search transform.
+- [fastmcp.server.transforms.search.regex](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-search-regex.md): Regex-based search transform.
+- [fastmcp.server.transforms.tool_transform](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-tool_transform.md): Transform for applying tool transformations.
+- [fastmcp.server.transforms.version_filter](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-version_filter.md): Version filter transform for filtering components by version range.
+- [fastmcp.server.transforms.visibility](https://gofastmcp.com/docs/python-sdk/fastmcp-server-transforms-visibility.md): Visibility transform for marking component visibility state.
+- [fastmcp.skills](https://gofastmcp.com/docs/python-sdk/fastmcp-skills-__init__.md): Agent skills and protocol support for the MCP Skills extension (SEP-2640).
+- [fastmcp.skills.client](https://gofastmcp.com/docs/python-sdk/fastmcp-skills-client.md): Client capability declaration for the MCP Skills extension.
+- [fastmcp.skills.extension](https://gofastmcp.com/docs/python-sdk/fastmcp-skills-extension.md): FastMCP server implementation of the MCP Skills extension.
+- [fastmcp.skills.models](https://gofastmcp.com/docs/python-sdk/fastmcp-skills-models.md): Wire models for the MCP Skills extension (SEP-2640).
+- [fastmcp.skills.provider](https://gofastmcp.com/docs/python-sdk/fastmcp-skills-provider.md): Providers that serve Skill objects defined in code, loaded from folders, or from any source.
+- [fastmcp.skills.skill](https://gofastmcp.com/docs/python-sdk/fastmcp-skills-skill.md): Storage-neutral agent skills.
+- [fastmcp.tools.base](https://gofastmcp.com/docs/python-sdk/fastmcp-tools-base.md): API reference for the fastmcp.tools.base module.
+- [fastmcp.tools.function_parsing](https://gofastmcp.com/docs/python-sdk/fastmcp-tools-function_parsing.md): Function introspection and schema generation for FastMCP tools.
+- [fastmcp.tools.function_tool](https://gofastmcp.com/docs/python-sdk/fastmcp-tools-function_tool.md): Standalone @tool decorator for FastMCP.
+- [fastmcp.tools.tool_transform](https://gofastmcp.com/docs/python-sdk/fastmcp-tools-tool_transform.md): API reference for the fastmcp.tools.tool_transform module.
+- [fastmcp.utilities](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-__init__.md): FastMCP utility modules.
+- [fastmcp.utilities.asgi_transport](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-asgi_transport.md): An in-process, full-duplex HTTP transport for driving ASGI applications from httpx.
+- [fastmcp.utilities.async_utils](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-async_utils.md): Async utilities for FastMCP.
+- [fastmcp.utilities.auth](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-auth.md): Authentication utility helpers.
+- [fastmcp.utilities.authorization](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-authorization.md): Authorization checks for FastMCP components.
+- [fastmcp.utilities.cli](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-cli.md): API reference for the fastmcp.utilities.cli module.
+- [fastmcp.utilities.components](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-components.md): API reference for the fastmcp.utilities.components module.
+- [fastmcp.utilities.docstring_parsing](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-docstring_parsing.md): Extract descriptions from function docstrings.
+- [fastmcp.utilities.exceptions](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-exceptions.md): API reference for the fastmcp.utilities.exceptions module.
+- [fastmcp.utilities.http](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-http.md): API reference for the fastmcp.utilities.http module.
+- [fastmcp.utilities.inspect](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-inspect.md): Utilities for inspecting FastMCP instances.
+- [fastmcp.utilities.json_schema](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-json_schema.md): API reference for the fastmcp.utilities.json_schema module.
+- [fastmcp.utilities.json_schema_type](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-json_schema_type.md): Convert JSON Schema to Python types with validation.
+- [fastmcp.utilities.lifespan](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-lifespan.md): Lifespan utilities for combining async context manager lifespans.
+- [fastmcp.utilities.logging](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-logging.md): Logging utilities for FastMCP.
+- [fastmcp.utilities.mcp_server_config](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-mcp_server_config-__init__.md): FastMCP Configuration module.
+- [fastmcp.utilities.mcp_server_config.v1.environments](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-mcp_server_config-v1-environments-__init__.md): Environment configuration for MCP servers.
+- [fastmcp.utilities.mcp_server_config.v1.environments.base](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-mcp_server_config-v1-environments-base.md): API reference for the fastmcp.utilities.mcp_server_config.v1.environments.base module.
+- [fastmcp.utilities.mcp_server_config.v1.environments.uv](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-mcp_server_config-v1-environments-uv.md): API reference for the fastmcp.utilities.mcp_server_config.v1.environments.uv module.
+- [fastmcp.utilities.mcp_server_config.v1.mcp_server_config](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-mcp_server_config-v1-mcp_server_config.md): FastMCP Configuration File Support.
+- [fastmcp.utilities.mcp_server_config.v1.sources.base](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-mcp_server_config-v1-sources-base.md): API reference for the fastmcp.utilities.mcp_server_config.v1.sources.base module.
+- [fastmcp.utilities.mcp_server_config.v1.sources.filesystem](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-mcp_server_config-v1-sources-filesystem.md): API reference for the fastmcp.utilities.mcp_server_config.v1.sources.filesystem module.
+- [fastmcp.utilities.mime](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-mime.md): MIME type constants and helpers for MCP Apps UI resources.
+- [fastmcp.utilities.openapi](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-openapi-__init__.md): OpenAPI utilities for FastMCP - refactored for better maintainability.
+- [fastmcp.utilities.openapi.director](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-openapi-director.md): Request director using openapi-core for stateless HTTP request building.
+- [fastmcp.utilities.openapi.formatters](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-openapi-formatters.md): Parameter formatting functions for OpenAPI operations.
+- [fastmcp.utilities.openapi.json_schema_converter](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-openapi-json_schema_converter.md): Clean OpenAPI 3.0 to JSON Schema converter for the experimental parser.
+- [fastmcp.utilities.openapi.models](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-openapi-models.md): Intermediate Representation (IR) models for OpenAPI operations.
+- [fastmcp.utilities.openapi.parser](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-openapi-parser.md): OpenAPI parsing logic for converting OpenAPI specs to HTTPRoute objects.
+- [fastmcp.utilities.openapi.schemas](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-openapi-schemas.md): Schema manipulation utilities for OpenAPI operations.
+- [fastmcp.utilities.pagination](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-pagination.md): Pagination utilities for MCP list operations.
+- [fastmcp.utilities.prefab](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-prefab.md): Lazy helpers for FastMCP's optional Prefab UI integration.
+- [fastmcp.utilities.skills](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-skills.md): Client helpers for skills served as skill:// resources.
+- [fastmcp.utilities.tasks](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-tasks.md): Task configuration primitives for FastMCP components.
+- [fastmcp.utilities.tests](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-tests.md): API reference for the fastmcp.utilities.tests module.
+- [fastmcp.utilities.timeout](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-timeout.md): Timeout normalization utilities.
+- [fastmcp.utilities.token_cache](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-token_cache.md): In-memory cache for token verification results.
+- [fastmcp.utilities.types](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-types.md): Common types used across FastMCP.
+- [fastmcp.utilities.ui](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-ui.md): Shared UI utilities for FastMCP HTML pages.
+- [fastmcp.utilities.version_check](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-version_check.md): Version checking utilities for FastMCP.
+- [fastmcp.utilities.versions](https://gofastmcp.com/docs/python-sdk/fastmcp-utilities-versions.md): Version comparison utilities for component versioning.
 - [Welcome to FastMCP](https://gofastmcp.com/docs/v3/getting-started/welcome.md): The fast, Pythonic way to build MCP servers, clients, and applications.
 - [Installation](https://gofastmcp.com/docs/v3/getting-started/installation.md): Install FastMCP and verify your setup
 - [Quickstart](https://gofastmcp.com/docs/v3/getting-started/quickstart.md): Create a FastMCP 3 server with a tool, run it, call it from a client, give it a visual UI, and deploy it. Archived guide for the 3.x release line.
