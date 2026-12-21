@@ -115,6 +115,7 @@
 - [ChatGPT 🤝 FastMCP](https://gofastmcp.com/docs/integrations/chatgpt.md): Connect FastMCP servers to ChatGPT in Chat and Deep Research modes
 - [Claude Code 🤝 FastMCP](https://gofastmcp.com/docs/integrations/claude-code.md): Install and use FastMCP servers in Claude Code
 - [Claude Desktop 🤝 FastMCP](https://gofastmcp.com/docs/integrations/claude-desktop.md): Connect FastMCP servers to Claude Desktop
+- [Codex CLI 🤝 FastMCP](https://gofastmcp.com/docs/integrations/codex-cli.md): Install and use FastMCP servers in Codex CLI
 - [Cursor 🤝 FastMCP](https://gofastmcp.com/docs/integrations/cursor.md): Install and use FastMCP servers in Cursor
 - [Gemini CLI 🤝 FastMCP](https://gofastmcp.com/docs/integrations/gemini-cli.md): Install and use FastMCP servers in Gemini CLI
 - [Goose 🤝 FastMCP](https://gofastmcp.com/docs/integrations/goose.md): Install and use FastMCP servers in Goose

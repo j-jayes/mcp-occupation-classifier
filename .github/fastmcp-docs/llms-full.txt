@@ -689,10 +689,26 @@ mcp = FastMCP("Platform")
 mcp.add_provider(app)
 ```
 
-Multiple apps can coexist; each gets its own global keys, so there's no collision even if two apps have a tool named `save`.
+Multiple apps can coexist on one server, but backend tool names must be unique across all of them. If two apps on the same server each register a tool named `save`, the server lists only one `save` tool and calls by that name reach only the app registered first. Give each backend tool a name specific to its app:
 
 ```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
-mcp = FastMCP("Platform", providers=[contacts_app, inventory_app, billing_app])
+from fastmcp import FastMCP, FastMCPApp
+
+contacts_app = FastMCPApp("Contacts")
+inventory_app = FastMCPApp("Inventory")
+
+
+@contacts_app.tool()
+def save_contact(name: str, email: str) -> dict:
+    return {"name": name, "email": email}
+
+
+@inventory_app.tool()
+def save_item(sku: str, quantity: int) -> dict:
+    return {"sku": sku, "quantity": quantity}
+
+
+mcp = FastMCP("Platform", providers=[contacts_app, inventory_app])
 ```
 
 ### Running standalone
@@ -3127,7 +3143,7 @@ config = CacheConfig(store=store, partition="tenant-a", target_id="weather-api")
 client = Client("https://example.com/mcp", mode="auto", cache=config)
 ```
 
-The adapter serializes each result through a type-tagged envelope validated against an allowlist of cacheable result models, so a value naming an unknown type is treated as a cache miss rather than deserialized blindly. Each store reads and writes one collection, set with `collection=`, and `clear()` removes only that collection's entries. Stores created without `collection=` share the default collection, so give each tenant its own collection when one tenant's `clear()` must not drop another's entries.
+The adapter serializes each result through a type-tagged envelope validated against an allowlist of cacheable result models, so a value naming an unknown type is treated as a cache miss rather than deserialized blindly. Each store reads and writes one collection, set with `collection=`, and `clear()` removes only that collection's entries. Stores created without `collection=` share the default collection, so give each tenant its own collection when one tenant's `clear()` must not drop another's entries. `clear()` is only as complete as the backend's key listing: on Redis with `py-key-value-aio` older than 0.5.0 it can leave some entries in place, and those expire with their TTL.
 
 ## Client extensions
 
@@ -5040,6 +5056,12 @@ Tool execution returns a `CallToolResult` object. The `.data` property provides 
 
 Pydantic models can combine named fields with typed additional properties. The client retains those additional fields in `.data` and hydrates their values using the advertised schema, including inside nested objects and lists.
 
+Output schemas built from `anyOf`, `oneOf`, or `allOf`, such as a Pydantic discriminated union, are hydrated too: `anyOf` and `oneOf` become a union of the branch types, and `allOf` becomes one type with the merged fields.
+
+> [!NOTE]
+>
+> **Upgrading to 4.3:** before 4.3, a tool whose output schema used `oneOf` or `allOf` returned a plain `dict` in `.data`. It now returns a typed object, as `anyOf` already did, so `result.data["value"]` becomes `result.data.value`. The raw JSON is still available as a dictionary in `.structured_content`.
+
 ```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
 from datetime import datetime
 from uuid import UUID
@@ -5403,7 +5425,7 @@ client = Client(transport)
 
 For anything beyond SSL settings — proxies, mTLS, event hooks — pass an `httpx_client_factory`. The factory receives `headers`, `auth`, and `follow_redirects`, plus `timeout` when the client has one configured (for example `Client(transport, timeout=60)`). Accept `**kwargs` so the factory stays forward-compatible.
 
-When no client timeout is configured, the factory **owns the timeout**: none is passed, and an `httpx2.AsyncClient` built without one uses httpx's 5 second default, which is too short for many MCP tool calls. Set a default with `setdefault`, so an explicit client timeout still wins:
+When no client timeout is configured, the factory **owns the timeout**: none is passed, and an `httpx2.AsyncClient` built without one uses httpx's 5 second default, which is too short for many MCP tool calls. Set a default with `setdefault`, so an explicit client timeout still wins. Leave the read timeout unset: an httpx `ReadTimeout` on a request closes the whole MCP session, so request timeouts belong to the client (`Client(timeout=...)` or a per-call `timeout`):
 
 ```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
 import httpx2
@@ -5411,7 +5433,7 @@ from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
 def httpx_client_factory(**kwargs):
-    kwargs.setdefault("timeout", httpx2.Timeout(30.0, read=300.0))
+    kwargs.setdefault("timeout", httpx2.Timeout(30.0, read=None))
     return httpx2.AsyncClient(verify=False, **kwargs)
 
 transport = StreamableHttpTransport(
@@ -5421,7 +5443,7 @@ transport = StreamableHttpTransport(
 client = Client(transport)
 ```
 
-These 30s connect / 300s read values match the defaults FastMCP applies when no factory is used.
+This 30s connect timeout with no read limit matches what FastMCP applies when no factory is used.
 
 ### SSE Transport
 
@@ -6256,6 +6278,87 @@ Your existing API remains at `http://localhost:8000/api` while MCP is available 
 > [!WARNING]
 >
 > Just like with Starlette, you **must** pass the lifespan from the MCP app to FastAPI. Without this, the session manager won't initialize properly and requests will fail.
+
+## Several HTTP Apps Sharing One Server
+
+Use separate HTTP apps when the same server needs different authentication providers, such as serving old and new hostnames during a domain migration. Each provider can advertise its own metadata and configure its own issuer, audience, and redirect URLs, while the apps share the server's tools and resources.
+
+Pass `auth=` to `http_app()` to select a provider for that app without changing `mcp.auth`. Omitting `auth` uses the server's configured provider, as before. Explicitly passing `auth=None` disables authentication for that app only; it does not inherit the server's provider.
+
+Own the shared server resources with `mcp.lifespan_context()`. Enter this context **before starting any of the HTTP apps**, and keep it open **until every app has stopped**. Each app must also run its own lifespan to initialize and shut down its transport.
+
+This example routes two hostnames to separate authenticated apps. The outer Starlette app starts the shared HTTP client once, then starts both MCP apps:
+
+```python app.py theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+from contextlib import AsyncExitStack, asynccontextmanager
+
+import httpx2
+from pydantic import AnyHttpUrl
+from starlette.applications import Starlette
+from starlette.routing import Host
+
+from fastmcp import Context, FastMCP
+from fastmcp.server.auth import RemoteAuthProvider
+from fastmcp.server.auth.providers.jwt import JWTVerifier
+
+
+@asynccontextmanager
+async def resources(server: FastMCP):
+    async with httpx2.AsyncClient() as http:
+        yield {"http": http}
+
+
+mcp = FastMCP("Shared Server", lifespan=resources)
+
+
+@mcp.tool
+def ready(ctx: Context) -> bool:
+    return not ctx.lifespan_context["http"].is_closed
+
+
+http_apps = {}
+for host in ("old.example.com", "new.example.com"):
+    verifier = JWTVerifier(
+        jwks_uri="https://identity.example.com/.well-known/jwks.json",
+        issuer="https://identity.example.com/",
+        audience=f"https://{host}/mcp",
+    )
+    auth = RemoteAuthProvider(
+        token_verifier=verifier,
+        authorization_servers=[AnyHttpUrl("https://identity.example.com")],
+        base_url=f"https://{host}",
+    )
+    http_apps[host] = mcp.http_app(auth=auth)
+
+
+@asynccontextmanager
+async def app_lifespan(app: Starlette):
+    async with mcp.lifespan_context():
+        async with AsyncExitStack() as stack:
+            for http_app in http_apps.values():
+                await stack.enter_async_context(http_app.lifespan(http_app))
+            yield
+
+
+app = Starlette(
+    routes=[Host(host, app=http_app) for host, http_app in http_apps.items()],
+    lifespan=app_lifespan,
+)
+```
+
+Save this as `app.py`, replace the identity-provider settings with your deployment's values, and run it with:
+
+```bash theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+uvicorn app:app --host 0.0.0.0 --port 8000
+```
+
+Route both public hostnames to this deployment through your TLS reverse proxy, preserving the `Host` header. Each hostname serves `/mcp` and its own authentication metadata. At shutdown, `AsyncExitStack` closes the app lifespans before `lifespan_context()` closes the shared HTTP client.
+
+`FastMCP(lifespan=...)` still configures your resource setup and teardown. `mcp.lifespan_context()` runs the complete server lifecycle, including providers and extensions; it is distinct from a provider's `lifespan()` hook. A single HTTP app already manages this lifecycle automatically and needs no extra owner context.
+
+> [!WARNING]
+>
+> The outer context is the owner, not a background reference-counted service. If you start apps in independent tasks, start those tasks only after entering `mcp.lifespan_context()` and await their shutdown before leaving it. Enter and exit the owner context in the same task. Independently overlapping owner contexts without an enclosing owner are not supported by this pattern.
 
 ## Mounting Authenticated Servers
 
@@ -16968,6 +17071,20 @@ Advertise only what you genuinely support: the advertisement asserts wire compat
 
 Claimed result shapes are a modern-protocol feature and stay inert on a legacy connection, so an extension-aware client is still safe to point at an older server.
 
+## Packaging an extension
+
+FastMCP's own extensions follow one shape, and a third-party extension that follows it will feel familiar to users. A package ships a `ServerExtension` subclass, a `ClientExtension` subclass, and client helpers as plain functions that take a `Client` as their first argument, and list-style helpers also get an `_mcp`-suffixed variant that returns the raw protocol result, the way `Client.list_tools_mcp()` does. Users turn the server half on with `add_extension()` unless the extension is safe to [register automatically](#provider-extensions), and the extension defines whatever marker its components need, as a decorator on the extension or an option on a component.
+
+| | Tasks | Events | Skills |
+| - | - | - | - |
+| Package | `fastmcp-tasks` | `fastmcp-events` | built in |
+| Server half | `TasksExtension`, added with `add_extension()` | `EventsExtension`, added with `add_extension()` | `SkillsExtension`, registered by any skill provider |
+| Marking components | `task=True` on a tool | `@events.event(...)` on a model | add a skill provider |
+| Client half | `TasksClientExtension`, enabled on import | `EventsClientExtension` | `SkillsClientExtension` |
+| Client helpers | `call_tool_task(client, ...)` | `list_events(client)`, `subscribe_events(client, ...)` | `client.list_skills()`, `client.read_skill(...)` |
+
+Skills is the one exception on the client side. It ships inside FastMCP, so its helpers are `Client` methods rather than functions in a separate package. An extension in its own package can't add methods to `Client` without FastMCP knowing about it, which is why the rest use functions.
+
 
 # Icons
 Source: https://gofastmcp.com/docs/servers/icons
@@ -21193,6 +21310,8 @@ Optional function parameters (those with default values) can be:
 * Omitted from URI template - always uses default value, not exposed to clients
 * Used in alternative path templates - enables multiple ways to access the same resource
 
+A path parameter may appear more than once, as RFC 6570 allows. A template like `data://{tenant}/reports/{tenant}` matches a URI only when every occurrence holds the same value, and the function receives that value once. Occurrences may mix modifiers, as in `data://{tenant*}/{tenant}`, where each one follows its own matching rule.
+
 **Multiple templates for one function:**
 
 Create multiple resource templates that expose the same function through different URI patterns by manually applying decorators:
@@ -21444,16 +21563,19 @@ from fastmcp import FastMCP
 mcp = FastMCP("MyServer")
 ```
 
-Instructions help clients (and the LLMs behind them) understand what your server does and how to use it effectively.
+A description summarizes your server's purpose in `serverInfo.description`, which clients can use when presenting or selecting servers. Instructions explain how to use the server. Set either or both explicitly:
 
 ```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
 from fastmcp import FastMCP
 
 mcp = FastMCP(
     "DataAnalysis",
+    description="Analyze numerical datasets and compute summary statistics.",
     instructions="Provides tools for analyzing numerical datasets. Start with get_summary() for an overview.",
 )
 ```
+
+The description is included in both initialization and server discovery responses. Descriptions and instructions are independent and default to `None`; FastMCP does not infer them from module docstrings. Each client decides how to display or use this metadata.
 
 ## Components
 
@@ -21551,6 +21673,10 @@ These parameters control how your server presents itself to clients.
 > **instructions** `str | None`
 >
 > Description of how to interact with this server. Clients surface these instructions to help LLMs understand the server's purpose and available functionality
+>
+> **description** `str | None` (default: None)
+>
+> A summary of the server's purpose, advertised as `serverInfo.description`. This does not replace or supply `instructions`
 >
 > **version** `str | int | float | None`
 >
@@ -24268,6 +24394,33 @@ def search_products(
 
 In this example, the LLM must provide a `query` parameter, while `max_results`, `sort_by`, and `category` will use their default values if not explicitly provided.
 
+#### Optional but not nullable
+
+Sometimes a parameter may be left out, but when a client does send it, it must be a real value rather than `null`. Annotating it as `int | None` would let clients send `null`. Instead, keep the type non-nullable and set the default through `Field`:
+
+```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+from typing import Annotated
+
+from fastmcp import FastMCP
+from pydantic import Field
+
+mcp = FastMCP()
+
+ORDERS = [{"id": 1}, {"id": 2}, {"id": 3}]
+
+
+@mcp.tool
+def list_orders(limit: Annotated[int, Field(default=None)]) -> list[dict]:
+    """List orders, optionally capped at `limit`."""
+    if limit is None:
+        return ORDERS
+    return ORDERS[:limit]
+```
+
+The schema for `limit` is `{"type": "integer"}`, and `limit` is not in the `required` list. A client can omit it, and the function receives `None`. A client that sends `"limit": null` gets a validation error. FastMCP leaves `"default": null` out of the schema whenever the parameter's type doesn't accept `None`, because that default would contradict the type.
+
+Avoid the shorter `limit: int = None`. It behaves the same at runtime, but type checkers reject a `None` default on an `int` parameter.
+
 ### Validation Modes
 
 New in version `2.13.0`
@@ -24449,7 +24602,7 @@ The following sections explain each concept in detail.
 FastMCP automatically converts tool return values into appropriate MCP content blocks:
 
 * **`str`**: Sent as `TextContent`
-* **`bytes`**: Sent as `TextContent`, decoded as UTF-8 when possible and base64-encoded otherwise. To send binary data as an embedded resource with a MIME type, return a `File` instead
+* **`bytes`**: Sent as `TextContent`, decoded as UTF-8 when possible and base64-encoded otherwise. Bytes nested in a `dict` or `list` get the same base64 fallback when the tool has no output schema; with an output schema, a `bytes` field must be valid UTF-8. To send arbitrary binary in a `dict` or `list`, annotate the values or items as pydantic's `Base64Bytes`. A pydantic model field typed `Base64Bytes` expects input that is already base64-encoded: assigning raw bytes such as `b"\xff\xfe"` to it yields an empty string, not an error. To send binary data as an embedded resource with a MIME type, return a `File` instead
 * **`fastmcp.utilities.types.Image`**: Sent as `ImageContent`
 * **`fastmcp.utilities.types.Audio`**: Sent as `AudioContent`
 * **`fastmcp.utilities.types.File`**: Sent as base64-encoded `EmbeddedResource`
@@ -24784,7 +24937,7 @@ from mcp.types import TextContent
 def advanced_tool() -> ToolResult:
     """Tool with full control over output."""
     return ToolResult(
-        content=[TextContent(type="text", text="Human-readable summary")],
+        content=[TextContent(type="text", text="Found 42 matches for 'value'")],
         structured_content={"data": "value", "count": 42},
         meta={"execution_time_ms": 145}
     )
@@ -24792,7 +24945,7 @@ def advanced_tool() -> ToolResult:
 
 `ToolResult` accepts four fields:
 
-**`content`** - The traditional MCP content blocks that clients display to users. Can be a string (automatically converted to `TextContent`), a list of MCP content blocks, or any serializable value (converted to JSON string). At least one of `content` or `structured_content` must be provided.
+**`content`** - The MCP content blocks returned to the client. Clients may show them to the user, and many clients also pass them to the model, sometimes instead of `structured_content`. Can be a string (automatically converted to `TextContent`), a list of MCP content blocks, or any serializable value (converted to JSON string). At least one of `content` or `structured_content` must be provided.
 
 ```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
 from mcp.types import ImageContent, TextContent
@@ -24809,10 +24962,16 @@ ToolResult(content=[
 
 **`structured_content`** - A dictionary containing structured data that matches your tool's output schema. This enables clients to programmatically process the results. If you provide `structured_content`, it must be a dictionary or `None`. If only `structured_content` is provided, it will also be used as `content` (converted to JSON string).
 
+When you set both, make `content` carry the same data, either as the serialized JSON or as text that includes the values. The MCP specification says a tool that returns structured content should also return it in a text block, and a client that reads only `content` never sees `structured_content`.
+
 ```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+import json
+
+users = {"users": [{"name": "Alice"}, {"name": "Bob"}]}
+
 ToolResult(
-    content="Found 3 users",
-    structured_content={"users": [{"name": "Alice"}, {"name": "Bob"}]}
+    content=json.dumps(users),
+    structured_content=users,
 )
 ```
 
@@ -24824,7 +24983,7 @@ Runtime metadata about the tool execution. Use this for performance metrics, deb
 
 ```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
 ToolResult(
-    content="Analysis complete",
+    content="Analysis complete: positive",
     structured_content={"result": "positive"},
     meta={
         "execution_time_ms": 145,
@@ -27588,6 +27747,168 @@ Server-level transforms override provider-level transforms. If a component is di
 Source: https://gofastmcp.com/docs/changelog
 
 Release notes for every FastMCP version, with the changes, fixes, and contributors in each release.
+
+**v4.2.10**
+
+2026-12-15
+
+**[v4.2.10: Hang Ten](https://github.com/PrefectHQ/fastmcp/releases/tag/v4.2.10)**
+
+This release ships security fixes, and two of them change behavior. OpenAPI tools now reject path parameter values that contain slashes, as they already rejected dot segments; APIs that need slashes in path values, such as GitLab project paths, pass `allow_path_slashes=True` to `from_openapi`, `from_fastapi` or `OpenAPIProvider`. Object arguments sent as separate query parameters or cookies can no longer carry keys their schema forbids, or undeclared keys that would override another parameter of the request, including one pinned on the HTTP client. Multi-round-trip `input_responses` and `request_state` are read only by their wire names, and the `fastmcp dev apps` host keeps the app frame on the app's page.
+
+A few other changes may need a look when you upgrade. `email-validator` moved from fastmcp-slim's core dependencies to the `[client]` extra, so slim users whose own code uses `pydantic.EmailStr` without that extra install `pydantic[email]` themselves. A client with no timeout used to hit a 300 second read limit over Streamable HTTP that closed the session; it now waits. `environment.project` and `environment.editable` in `fastmcp.json` resolve against the file's directory rather than the working directory, and a transformed tool called with missing or unknown arguments raises `ValidationError` instead of `TypeError`.
+
+It also adds `fastmcp install codex-cli`, an explicit `description` option on `FastMCP`, and display modes, titles and icons for Prefab tools at registration.
+
+Thanks to our 65 contributors, including 40 first-time contributors.
+
+### Enhancements ✨
+
+* Triage assigns authors of gate-closed PRs its reviewer cleared by [@zzstoatzz](https://github.com/zzstoatzz) in [#7279](https://github.com/PrefectHQ/fastmcp/pull/7279)
+* Configure Prefab display modes, titles and icons at tool registration by [@jlowin](https://github.com/jlowin) and [@pamelafox](https://github.com/pamelafox) in [#7298](https://github.com/PrefectHQ/fastmcp/pull/7298)
+* Move email-validator from fastmcp-slim core into the client extra by [@zzstoatzz](https://github.com/zzstoatzz) and [@lindeskar](https://github.com/lindeskar) in [#7338](https://github.com/PrefectHQ/fastmcp/pull/7338)
+* Let componentFn set a title on generated OpenAPI tools by [@jakekaplan](https://github.com/jakekaplan) in [#7375](https://github.com/PrefectHQ/fastmcp/pull/7375)
+* Make triage aware of every library in the repo by [@zzstoatzz](https://github.com/zzstoatzz) in [#7376](https://github.com/PrefectHQ/fastmcp/pull/7376)
+* Serve title, description, websiteUrl, and icons in TS serverInfo by [@jakekaplan](https://github.com/jakekaplan) in [#7357](https://github.com/PrefectHQ/fastmcp/pull/7357)
+* ts: evaluate generate_ui expressions in QuickJS by [@zzstoatzz](https://github.com/zzstoatzz) and [@antoinegaubil](https://github.com/antoinegaubil) in [#7364](https://github.com/PrefectHQ/fastmcp/pull/7364)
+* ts: add an issuer option for pre-registered OAuth clients by [@zzstoatzz](https://github.com/zzstoatzz) and [@TonyCrane](https://github.com/TonyCrane) in [#7366](https://github.com/PrefectHQ/fastmcp/pull/7366)
+* ts: validate OpenAPI path parameter values by [@zzstoatzz](https://github.com/zzstoatzz) in [#7368](https://github.com/PrefectHQ/fastmcp/pull/7368)
+* apps dev: keep the app frame on its own page by [@zzstoatzz](https://github.com/zzstoatzz) and [@yjhannis](https://github.com/yjhannis) in [#7372](https://github.com/PrefectHQ/fastmcp/pull/7372)
+* Release fastmcp-ts 1.19.0 by [@zzstoatzz](https://github.com/zzstoatzz) in [#7360](https://github.com/PrefectHQ/fastmcp/pull/7360)
+* Name the TS release PR and surface npm trusted-publishing errors by [@zzstoatzz](https://github.com/zzstoatzz) in [#7384](https://github.com/PrefectHQ/fastmcp/pull/7384)
+* Add fastmcp install codex-cli by [@andreivince](https://github.com/andreivince) and [@nick-youngblut](https://github.com/nick-youngblut) in [#6806](https://github.com/PrefectHQ/fastmcp/pull/6806)
+* Support shared server lifespans across authenticated HTTP apps by [@lancy69](https://github.com/lancy69) and [@stephaneberle9](https://github.com/stephaneberle9) in [#6447](https://github.com/PrefectHQ/fastmcp/pull/6447)
+* Index LocalProvider components by name so registration isn't quadratic by [@zzstoatzz](https://github.com/zzstoatzz) and [@deadstrobe5](https://github.com/deadstrobe5) in [#7397](https://github.com/PrefectHQ/fastmcp/pull/7397)
+* Add an explicit description option to FastMCP by [@zzstoatzz](https://github.com/zzstoatzz), [@AkilsuryaS](https://github.com/AkilsuryaS), and [@gavincrossv1](https://github.com/gavincrossv1) in [#7406](https://github.com/PrefectHQ/fastmcp/pull/7406)
+* Omit null defaults that a parameter's type rejects by [@zzstoatzz](https://github.com/zzstoatzz) and [@lgacnik](https://github.com/lgacnik) in [#7403](https://github.com/PrefectHQ/fastmcp/pull/7403)
+
+### Fixes 🐞
+
+* Accept opentelemetry-sdk 1.46 keeping span creation attributes by [@zzstoatzz](https://github.com/zzstoatzz) in [#7277](https://github.com/PrefectHQ/fastmcp/pull/7277)
+* Anchor environment.project and environment.editable to fastmcp.json's directory by [@asasemahmed](https://github.com/asasemahmed) and [@chuenchen309](https://github.com/chuenchen309) in [#6638](https://github.com/PrefectHQ/fastmcp/pull/6638)
+* Reject non-finite CLI arguments before they reach the wire by [@IhateStomachProblems](https://github.com/IhateStomachProblems) in [#6676](https://github.com/PrefectHQ/fastmcp/pull/6676)
+* Fix missing docstring parameter descriptions by [@Chanuth412-pixel](https://github.com/Chanuth412-pixel) in [#6778](https://github.com/PrefectHQ/fastmcp/pull/6778)
+* Guard JSON-RPC ids in the dev log against unhashable values by [@IhateStomachProblems](https://github.com/IhateStomachProblems) in [#6879](https://github.com/PrefectHQ/fastmcp/pull/6879)
+* fix: handle watch --command positional args (#6890) by [@VasylMyklash](https://github.com/VasylMyklash) in [#6892](https://github.com/PrefectHQ/fastmcp/pull/6892)
+* Decode JSON for \$ref parameters in fastmcp call by [@AarnavNoble](https://github.com/AarnavNoble) in [#6932](https://github.com/PrefectHQ/fastmcp/pull/6932)
+* fix(events): surface HTTP disconnects in push subscriptions by [@wufei-png](https://github.com/wufei-png) and [@1SS28](https://github.com/1SS28) in [#7039](https://github.com/PrefectHQ/fastmcp/pull/7039)
+* fix(anthropic): keep tools when tool_choice is none by [@mia03ther](https://github.com/mia03ther) and [@pcbeingused33](https://github.com/pcbeingused33) in [#7044](https://github.com/PrefectHQ/fastmcp/pull/7044)
+* fix(cli): make fallback parameter flags callable in generated CLIs by [@askadityapandey](https://github.com/askadityapandey) in [#7241](https://github.com/PrefectHQ/fastmcp/pull/7241)
+* Read the type field of remote MCP config entries as the transport by [@anh-nguyenn](https://github.com/anh-nguyenn) in [#7269](https://github.com/PrefectHQ/fastmcp/pull/7269)
+* Resolve `$ref` parameters in `fastmcp list` signatures by [@yosefther](https://github.com/yosefther) in [#7275](https://github.com/PrefectHQ/fastmcp/pull/7275)
+* Print resource links and embedded resources in generated CLIs by [@GunjanPatel359](https://github.com/GunjanPatel359) in [#7291](https://github.com/PrefectHQ/fastmcp/pull/7291)
+* Report invalid transformed tool arguments as ValidationError by [@JiachenJasonZhong](https://github.com/JiachenJasonZhong) in [#7292](https://github.com/PrefectHQ/fastmcp/pull/7292)
+* Stop the TS HTTP server's close() hanging on ended responses by [@zzstoatzz](https://github.com/zzstoatzz) in [#7194](https://github.com/PrefectHQ/fastmcp/pull/7194)
+* Match resource templates that repeat a parameter by [@zzstoatzz](https://github.com/zzstoatzz), [@ningmao-hlyz](https://github.com/ningmao-hlyz), and [@EnesKartal](https://github.com/EnesKartal) in [#7336](https://github.com/PrefectHQ/fastmcp/pull/7336)
+* Start the server lifespan once for concurrent first entries by [@zzstoatzz](https://github.com/zzstoatzz) and [@mikamikasuki](https://github.com/mikamikasuki) in [#7337](https://github.com/PrefectHQ/fastmcp/pull/7337)
+* Revert Prefab renderer options until prefab-ui supports them by [@zzstoatzz](https://github.com/zzstoatzz) in [#7348](https://github.com/PrefectHQ/fastmcp/pull/7348)
+* Fix the TypeScript release workflow's version step by [@zzstoatzz](https://github.com/zzstoatzz) in [#7192](https://github.com/PrefectHQ/fastmcp/pull/7192)
+* Let Gemini project settings override same-name user servers by [@zzstoatzz](https://github.com/zzstoatzz) and [@RoryGlenn](https://github.com/RoryGlenn) in [#7306](https://github.com/PrefectHQ/fastmcp/pull/7306)
+* Keep tool results when an OpenAI sampling user message also has text or images by [@zzstoatzz](https://github.com/zzstoatzz), [@yc2bgr8](https://github.com/yc2bgr8), and [@BlueX888](https://github.com/BlueX888) in [#7307](https://github.com/PrefectHQ/fastmcp/pull/7307)
+* Read XREAD replies in every redis-py shape in RedisEventLog by [@zzstoatzz](https://github.com/zzstoatzz) in [#7308](https://github.com/PrefectHQ/fastmcp/pull/7308)
+* Fix the CodeMode example's search step and run instructions by [@zzstoatzz](https://github.com/zzstoatzz), [@Aley3567](https://github.com/Aley3567), and [@chenyangsu](https://github.com/chenyangsu) in [#7309](https://github.com/PrefectHQ/fastmcp/pull/7309)
+* Fix generate-cli crash on boolean array items schemas by [@zzstoatzz](https://github.com/zzstoatzz), [@tanvir-ux](https://github.com/tanvir-ux), and [@BichengWang](https://github.com/BichengWang) in [#7311](https://github.com/PrefectHQ/fastmcp/pull/7311)
+* Keep the final line break of SKILL.md frontmatter so block scalars parse as YAML by [@zzstoatzz](https://github.com/zzstoatzz) and [@sdklein](https://github.com/sdklein) in [#7312](https://github.com/PrefectHQ/fastmcp/pull/7312)
+* Flatten OpenAPI discriminator subtypes when mapping is implicit by [@zzstoatzz](https://github.com/zzstoatzz) and [@alialrikabi313](https://github.com/alialrikabi313) in [#7313](https://github.com/PrefectHQ/fastmcp/pull/7313)
+* Keep prose heading blocks in docstring descriptions by [@zzstoatzz](https://github.com/zzstoatzz), [@edonado2](https://github.com/edonado2), and [@samtin0x](https://github.com/samtin0x) in [#7316](https://github.com/PrefectHQ/fastmcp/pull/7316)
+* Escape Rich markup in generated-CLI output and fastmcp call errors by [@zzstoatzz](https://github.com/zzstoatzz) and [@alialrikabi313](https://github.com/alialrikabi313) in [#7319](https://github.com/PrefectHQ/fastmcp/pull/7319)
+* Send objects and arrays nested in OpenAPI query parameters as JSON by [@zzstoatzz](https://github.com/zzstoatzz) and [@1AbdullahButt](https://github.com/1AbdullahButt) in [#7321](https://github.com/PrefectHQ/fastmcp/pull/7321)
+* Stop client callback trampolines from keeping a dropped client alive by [@zzstoatzz](https://github.com/zzstoatzz), [@dsfaccini](https://github.com/dsfaccini), and [@jcd1991](https://github.com/jcd1991) in [#7322](https://github.com/PrefectHQ/fastmcp/pull/7322)
+* Send multipart object properties as JSON parts in OpenAPI tools by [@zzstoatzz](https://github.com/zzstoatzz) and [@leopranzl](https://github.com/leopranzl) in [#7325](https://github.com/PrefectHQ/fastmcp/pull/7325)
+* Accept a UTF-8 BOM in JSON config files by [@zzstoatzz](https://github.com/zzstoatzz) and [@alialrikabi313](https://github.com/alialrikabi313) in [#7326](https://github.com/PrefectHQ/fastmcp/pull/7326)
+* Let @mcp.tool and @mcp.prompt accept functools.partial by [@zzstoatzz](https://github.com/zzstoatzz) in [#7328](https://github.com/PrefectHQ/fastmcp/pull/7328)
+* Keep the Apps dev log strict JSON when a body holds NaN or Infinity by [@zzstoatzz](https://github.com/zzstoatzz) and [@IhateStomachProblems](https://github.com/IhateStomachProblems) in [#7329](https://github.com/PrefectHQ/fastmcp/pull/7329)
+* Spawn the fastmcp beside the interpreter for .py server specs by [@zzstoatzz](https://github.com/zzstoatzz), [@jay23606](https://github.com/jay23606), and [@WJDdidi-1](https://github.com/WJDdidi-1) in [#7330](https://github.com/PrefectHQ/fastmcp/pull/7330)
+* Fix two flaky events tests and the webhook index race behind one by [@zzstoatzz](https://github.com/zzstoatzz) in [#7382](https://github.com/PrefectHQ/fastmcp/pull/7382)
+* ts: staticTokenVerifier accepts only the tokens in its map by [@zzstoatzz](https://github.com/zzstoatzz), [@antoinegaubil](https://github.com/antoinegaubil), and [@urriz065](https://github.com/urriz065) in [#7365](https://github.com/PrefectHQ/fastmcp/pull/7365)
+* ts: open OAuth URLs on Windows through the URL handler by [@zzstoatzz](https://github.com/zzstoatzz) and [@TonyCrane](https://github.com/TonyCrane) in [#7367](https://github.com/PrefectHQ/fastmcp/pull/7367)
+* server: read multi-round-trip fields by wire name by [@zzstoatzz](https://github.com/zzstoatzz) and [@jza609851-gif](https://github.com/jza609851-gif) in [#7369](https://github.com/PrefectHQ/fastmcp/pull/7369)
+* openapi: reject slashes in path parameter values by [@zzstoatzz](https://github.com/zzstoatzz) and [@ToAntifragile](https://github.com/ToAntifragile) in [#7370](https://github.com/PrefectHQ/fastmcp/pull/7370)
+* openapi: check the keys of object query and cookie arguments by [@zzstoatzz](https://github.com/zzstoatzz) and [@ar-ramchandra](https://github.com/ar-ramchandra) in [#7371](https://github.com/PrefectHQ/fastmcp/pull/7371)
+* fix(proxy): preserve component versions on proxied tools, resources and prompts by [@BlueX888](https://github.com/BlueX888) in [#5865](https://github.com/PrefectHQ/fastmcp/pull/5865)
+* Match `{&...}` continuations after a literal ? in resource templates by [@zzstoatzz](https://github.com/zzstoatzz) and [@aymanmali](https://github.com/aymanmali) in [#7399](https://github.com/PrefectHQ/fastmcp/pull/7399)
+* Accept every declared JSON success response from OpenAPI tools by [@zzstoatzz](https://github.com/zzstoatzz) and [@PennEwan](https://github.com/PennEwan) in [#7401](https://github.com/PrefectHQ/fastmcp/pull/7401)
+* Base64-encode non-UTF-8 bytes nested in schema-less tool results by [@zzstoatzz](https://github.com/zzstoatzz) and [@BlueX888](https://github.com/BlueX888) in [#6719](https://github.com/PrefectHQ/fastmcp/pull/6719)
+* Clear every key in KeyValueResponseCacheStore by [@zzstoatzz](https://github.com/zzstoatzz) and [@MayankTamakuwala](https://github.com/MayankTamakuwala) in [#7404](https://github.com/PrefectHQ/fastmcp/pull/7404)
+* Compare pinned tool versions against the listed version PEP 440-normalized by [@zzstoatzz](https://github.com/zzstoatzz) and [@AP24110011695](https://github.com/AP24110011695) in [#7407](https://github.com/PrefectHQ/fastmcp/pull/7407)
+* Handle allOf and oneOf in json_schema_to_type by [@strawgate](https://github.com/strawgate) in [#3840](https://github.com/PrefectHQ/fastmcp/pull/3840)
+* Return non-JSON OpenAPI tool responses as text or binary content by [@zzstoatzz](https://github.com/zzstoatzz) and [@ekarankow](https://github.com/ekarankow) in [#7405](https://github.com/PrefectHQ/fastmcp/pull/7405)
+
+### Docs 📚
+
+* docs: add v3.4.15 changelog entries by [@zzstoatzz](https://github.com/zzstoatzz) in [#7280](https://github.com/PrefectHQ/fastmcp/pull/7280)
+* docs: warn that the Gemini SDK example fails on current google-genai by [@Xrg360](https://github.com/Xrg360) in [#7179](https://github.com/PrefectHQ/fastmcp/pull/7179)
+* Say which releases get security fixes by [@zzstoatzz](https://github.com/zzstoatzz) in [#6950](https://github.com/PrefectHQ/fastmcp/pull/6950)
+* docs: have ToolResult content carry the structured data it accompanies by [@zzstoatzz](https://github.com/zzstoatzz) and [@hboon](https://github.com/hboon) in [#7315](https://github.com/PrefectHQ/fastmcp/pull/7315)
+* Document the shape FastMCP's extensions follow by [@zzstoatzz](https://github.com/zzstoatzz) in [#7201](https://github.com/PrefectHQ/fastmcp/pull/7201)
+* Document that FastMCPApp backend tool names must be unique per server by [@zzstoatzz](https://github.com/zzstoatzz) in [#7402](https://github.com/PrefectHQ/fastmcp/pull/7402)
+
+### Other Changes 🦾
+
+* Leave Streamable HTTP request timeouts to the session by [@Koobi33](https://github.com/Koobi33) in [#7043](https://github.com/PrefectHQ/fastmcp/pull/7043)
+* test(ping): widen ping-loop test window to tolerate CI runner stalls by [@uhhgxg](https://github.com/uhhgxg) in [#7054](https://github.com/PrefectHQ/fastmcp/pull/7054)
+* Run every language's CI from one workflow with one required check by [@zzstoatzz](https://github.com/zzstoatzz) in [#7356](https://github.com/PrefectHQ/fastmcp/pull/7356)
+
+## New Contributors
+
+* @Koobi33 made their first contribution in [#7043](https://github.com/PrefectHQ/fastmcp/pull/7043)
+* @Chanuth412-pixel made their first contribution in [#6778](https://github.com/PrefectHQ/fastmcp/pull/6778)
+* @VasylMyklash made their first contribution in [#6892](https://github.com/PrefectHQ/fastmcp/pull/6892)
+* @wufei-png made their first contribution in [#7039](https://github.com/PrefectHQ/fastmcp/pull/7039)
+* @mia03ther made their first contribution in [#7044](https://github.com/PrefectHQ/fastmcp/pull/7044)
+* @askadityapandey made their first contribution in [#7241](https://github.com/PrefectHQ/fastmcp/pull/7241)
+* @yosefther made their first contribution in [#7275](https://github.com/PrefectHQ/fastmcp/pull/7275)
+* @GunjanPatel359 made their first contribution in [#7291](https://github.com/PrefectHQ/fastmcp/pull/7291)
+* @JiachenJasonZhong made their first contribution in [#7292](https://github.com/PrefectHQ/fastmcp/pull/7292)
+* @Xrg360 made their first contribution in [#7179](https://github.com/PrefectHQ/fastmcp/pull/7179)
+* @pamelafox made their first contribution in [#7298](https://github.com/PrefectHQ/fastmcp/pull/7298)
+* @lindeskar made their first contribution in [#7338](https://github.com/PrefectHQ/fastmcp/pull/7338)
+* @antoinegaubil made their first contribution in [#7364](https://github.com/PrefectHQ/fastmcp/pull/7364)
+* @TonyCrane made their first contribution in [#7366](https://github.com/PrefectHQ/fastmcp/pull/7366)
+* @yjhannis made their first contribution in [#7372](https://github.com/PrefectHQ/fastmcp/pull/7372)
+* @deadstrobe5 made their first contribution in [#7397](https://github.com/PrefectHQ/fastmcp/pull/7397)
+* @AkilsuryaS made their first contribution in [#7406](https://github.com/PrefectHQ/fastmcp/pull/7406)
+* @gavincrossv1 made their first contribution in [#7406](https://github.com/PrefectHQ/fastmcp/pull/7406)
+* @lgacnik made their first contribution in [#7403](https://github.com/PrefectHQ/fastmcp/pull/7403)
+* @chuenchen309 made their first contribution in [#6638](https://github.com/PrefectHQ/fastmcp/pull/6638)
+* @1SS28 made their first contribution in [#7039](https://github.com/PrefectHQ/fastmcp/pull/7039)
+* @EnesKartal made their first contribution in [#7336](https://github.com/PrefectHQ/fastmcp/pull/7336)
+* @RoryGlenn made their first contribution in [#7306](https://github.com/PrefectHQ/fastmcp/pull/7306)
+* @yc2bgr8 made their first contribution in [#7307](https://github.com/PrefectHQ/fastmcp/pull/7307)
+* @Aley3567 made their first contribution in [#7309](https://github.com/PrefectHQ/fastmcp/pull/7309)
+* @chenyangsu made their first contribution in [#7309](https://github.com/PrefectHQ/fastmcp/pull/7309)
+* @tanvir-ux made their first contribution in [#7311](https://github.com/PrefectHQ/fastmcp/pull/7311)
+* @BichengWang made their first contribution in [#7311](https://github.com/PrefectHQ/fastmcp/pull/7311)
+* @sdklein made their first contribution in [#7312](https://github.com/PrefectHQ/fastmcp/pull/7312)
+* @alialrikabi313 made their first contribution in [#7313](https://github.com/PrefectHQ/fastmcp/pull/7313)
+* @edonado2 made their first contribution in [#7316](https://github.com/PrefectHQ/fastmcp/pull/7316)
+* @1AbdullahButt made their first contribution in [#7321](https://github.com/PrefectHQ/fastmcp/pull/7321)
+* @WJDdidi-1 made their first contribution in [#7330](https://github.com/PrefectHQ/fastmcp/pull/7330)
+* @urriz065 made their first contribution in [#7365](https://github.com/PrefectHQ/fastmcp/pull/7365)
+* @jza609851-gif made their first contribution in [#7369](https://github.com/PrefectHQ/fastmcp/pull/7369)
+* @ToAntifragile made their first contribution in [#7370](https://github.com/PrefectHQ/fastmcp/pull/7370)
+* @ar-ramchandra made their first contribution in [#7371](https://github.com/PrefectHQ/fastmcp/pull/7371)
+* @aymanmali made their first contribution in [#7399](https://github.com/PrefectHQ/fastmcp/pull/7399)
+* @ekarankow made their first contribution in [#7405](https://github.com/PrefectHQ/fastmcp/pull/7405)
+* @hboon made their first contribution in [#7315](https://github.com/PrefectHQ/fastmcp/pull/7315)
+
+**Full Changelog**: [v4.2.9...v4.2.10](https://github.com/PrefectHQ/fastmcp/compare/v4.2.9...v4.2.10)
+
+**v3.4.15**
+
+2026-12-12
+
+**[v3.4.15: Token Resistance](https://github.com/PrefectHQ/fastmcp/releases/tag/v3.4.15)**
+
+**A 3.x proxy that authenticates its callers no longer forwards the client's `Authorization` header to the backend server.** If your backend relied on receiving that token, give it its own credentials by setting `auth` or `headers` on the proxy's backend transport. Proxies without authentication still forward the header.
+
+Thanks to our 2 contributors.
+
+### Fixes 🐞
+
+* \[3.x] Don't pass the client's token through an authenticated proxy by [@zzstoatzz](https://github.com/zzstoatzz) and [@kanywst](https://github.com/kanywst) in [#7263](https://github.com/PrefectHQ/fastmcp/pull/7263)
+
+**Full Changelog**: [v3.4.14...v3.4.15](https://github.com/PrefectHQ/fastmcp/compare/v3.4.14...v3.4.15)
 
 **v4.2.9**
 
@@ -35860,6 +36181,8 @@ Beyond tool commands, the script includes generic MCP operations — `list-tools
 
 ## Parameter Handling
 
+Parameter names are sanitized into CLI flags. Names containing only underscores or characters outside ASCII letters and digits (such as `城市`) use `--arg`. Colliding flags receive distinct spellings, shown in `--help` and the generated `SKILL.md`; calls still send the original parameter names to the server.
+
 Parameters are mapped based on their JSON Schema type:
 
 **Simple types** (`string`, `integer`, `number`, `boolean`) become typed flags, as does an optional string such as `str | None`:
@@ -36009,6 +36332,7 @@ fastmcp install cursor server.py --with-editable .
 | - | - |
 | `claude-code` | Claude Code's built-in MCP management |
 | `claude-desktop` | Direct config file modification |
+| `codex-cli` | Codex CLI's built-in MCP management |
 | `cursor` | Deeplink that opens Cursor for confirmation |
 | `gemini-cli` | Gemini CLI's built-in MCP management |
 | `goose` | Deeplink that opens Goose for confirmation (uses `uvx`) |
@@ -36149,7 +36473,7 @@ fastmcp --help
 | [`run`](/docs/cli/running) | Run a server (local file, factory function, remote URL, or config file) |
 | [`dev apps`](/docs/cli/running#previewing-apps) | Launch a browser-based preview UI for Prefab App tools |
 | [`dev inspector`](/docs/cli/running#development-with-the-inspector) | Launch a server inside the MCP Inspector for interactive testing |
-| [`install`](/docs/cli/install-mcp) | Install a server into Claude Code, Claude Desktop, Cursor, Gemini CLI, or Goose |
+| [`install`](/docs/cli/install-mcp) | Install a server into Claude Code, Claude Desktop, Codex CLI, Cursor, Gemini CLI, or Goose |
 | [`inspect`](/docs/cli/inspecting) | Print a server's tools, resources, and prompts as a summary or JSON report |
 | [`list`](/docs/cli/client) | List a server's tools (and optionally resources and prompts) |
 | [`call`](/docs/cli/client#calling-tools) | Call a tool, read a resource, or get a prompt |
@@ -36567,7 +36891,7 @@ Read review-bot comments and maintainer replies, evaluate concrete findings, and
 
 The [public backlog dashboard](https://prefecthq.github.io/fastmcp/) charts open issues and PRs, incoming work, and closure outcomes. Backlog snapshots update every 30 minutes; older reconstructed counts and the limits of closure history are identified on the page. The [maintenance status page](https://prefecthq.github.io/fastmcp/operations.html) reports automation health and the contributor queue twice a day. Check its timestamp before treating a status as current. The accompanying `status.json` uses the `fastmcp-maintenance/1` schema; `idle` means there was nothing to do, while `degraded` means a run failed.
 
-Automation labels and deduplicates issues, enforces the contribution gate, explains CI failures, and checks new dependency releases nightly. Issues marked as duplicates close automatically after three days without further activity, and reports still missing a reproduction close after seven days without an author reply. Maintainers can request work with `/marvin`. A separate triage agent reproduces reported bugs and reviews pull requests into `main`, posting a comment-only review: a contributor's PR along with the issue it fixes, and a maintainer's PR each time it gets a new commit while it is ready for review (drafts are skipped). Maintainers merge only after its most recent review covers the PR's latest commit. The agent does not assign contributors, approve, or merge.
+Automation labels and deduplicates issues, enforces the contribution gate, explains CI failures, and checks new dependency releases nightly. Issues marked as duplicates close automatically after three days without further activity, and reports still missing a reproduction close after seven days without an author reply. Maintainers can request work with `/marvin`. A separate triage agent reproduces reported bugs and reviews pull requests into `main`, posting a comment-only review: a contributor's PR along with the issue it fixes, and a maintainer's PR each time it gets a new commit while it is ready for review (drafts are skipped). Maintainers merge only after its most recent review covers the PR's latest commit. When its review finds a gate-closed PR to be a sound fix for the issue, the agent assigns the PR's author, which reopens the PR for review. It does not approve or merge.
 
 Maintainers decide assignments, merge readiness, changes to supported behavior or APIs, releases, and security-report classification. Release publishing and docs deployment run automatically after the corresponding maintainer actions; see [Releases](/docs/development/releases#creating-releases).
 
@@ -40571,6 +40895,168 @@ if __name__ == "__main__":
 ```
 
 
+# Codex CLI 🤝 FastMCP
+Source: https://gofastmcp.com/docs/integrations/codex-cli
+
+Install and use FastMCP servers in Codex CLI
+
+> [!TIP]
+>
+> **This integration focuses on running local FastMCP server files with STDIO transport.** For remote servers running with HTTP or SSE transport, use your client's native configuration - FastMCP's integrations focus on simplifying the complex local setup with dependencies and `uv` commands.
+
+[Codex CLI](https://learn.chatgpt.com/docs/codex/cli) supports MCP servers over STDIO and Streamable HTTP, allowing you to extend Codex with custom tools from your FastMCP servers.
+
+## Requirements
+
+This integration uses STDIO transport to run your FastMCP server locally. For remote deployments, you can run your FastMCP server with HTTP transport and configure it directly using Codex CLI's built-in MCP management commands.
+
+## Create a Server
+
+The examples in this guide will use the following simple dice-rolling server, saved as `server.py`.
+
+```python server.py theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+import random
+from fastmcp import FastMCP
+
+mcp = FastMCP(name="Dice Roller")
+
+@mcp.tool
+def roll_dice(n_dice: int) -> list[int]:
+    """Roll `n_dice` 6-sided dice and return the results."""
+    return [random.randint(1, 6) for _ in range(n_dice)]
+
+if __name__ == "__main__":
+    mcp.run()
+```
+
+## Install the Server
+
+### FastMCP CLI
+
+The easiest way to install a FastMCP server in Codex CLI is using the `fastmcp install codex-cli` command. This automatically handles the configuration, dependency management, and calls Codex CLI's built-in MCP management system.
+
+```bash theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+fastmcp install codex-cli server.py
+```
+
+The install command supports the same `file.py:object` notation as the `run` command. If no object is specified, it will automatically look for a FastMCP server object named `mcp`, `server`, or `app` in your file:
+
+```bash theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+# These are equivalent if your server object is named 'mcp'
+fastmcp install codex-cli server.py
+fastmcp install codex-cli server.py:mcp
+
+# Use explicit object name if your server has a different name
+fastmcp install codex-cli server.py:my_custom_server
+```
+
+The command registers the server with Codex CLI's `codex mcp add` command, which replaces any server that already has the same name. Codex doesn't accept spaces in server names, so they become hyphens: this server is added as `Dice-Roller`.
+
+#### Dependencies
+
+Use the `--with` flag to specify packages your server needs. You can use this flag multiple times:
+
+```bash theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+fastmcp install codex-cli server.py --with pandas --with requests
+```
+
+Use `--with-requirements` to install from a requirements file, or `--with-editable` for a local package under development:
+
+```bash theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+fastmcp install codex-cli server.py --with-requirements requirements.txt
+fastmcp install codex-cli server.py --with-editable ./my-local-package
+```
+
+Alternatively, you can use a `fastmcp.json` configuration file (recommended):
+
+```json fastmcp.json theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+{
+  "$schema": "https://gofastmcp.com/public/schemas/fastmcp.json/v1.json",
+  "source": {
+    "path": "server.py",
+    "entrypoint": "mcp"
+  },
+  "environment": {
+    "dependencies": ["pandas", "requests"]
+  }
+}
+```
+
+Pass the configuration file to the install command in place of the server file:
+
+```bash theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+fastmcp install codex-cli fastmcp.json
+```
+
+#### Python Version and Project Configuration
+
+Use `--python` to specify which Python version your server requires:
+
+```bash theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+fastmcp install codex-cli server.py --python 3.11
+```
+
+Use `--project` to select the directory containing your MCP server's `pyproject.toml`:
+
+```bash theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+fastmcp install codex-cli /path/to/mcp-server/server.py --project /path/to/mcp-server
+```
+
+`--project` selects the Python environment without changing the server's working directory. If your server reads local files, use absolute paths or resolve them relative to the server file.
+
+#### Environment Variables
+
+If your server needs environment variables (like API keys), you must include them:
+
+```bash theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+fastmcp install codex-cli server.py --name weather-server \
+  --env API_KEY=your-api-key \
+  --env DEBUG=true
+```
+
+Or load them from a `.env` file:
+
+```bash theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+fastmcp install codex-cli server.py --name weather-server --env-file .env
+```
+
+> [!WARNING]
+>
+> **Codex CLI must be installed**. The integration looks for the `codex` executable on your `PATH` and uses the `codex mcp add` command to register servers.
+
+### Manual Configuration
+
+For more control over the configuration, you can manually use Codex CLI's built-in MCP management commands. This gives you direct control over how your server is launched:
+
+```bash theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+# Add a server with custom configuration
+codex mcp add dice-roller -- uv run --with fastmcp fastmcp run /path/to/server.py
+
+# Add with environment variables
+codex mcp add weather-server --env API_KEY=secret --env DEBUG=true -- uv run --with fastmcp fastmcp run /path/to/server.py
+```
+
+You can also manually specify Python versions and project directories in your Codex CLI commands:
+
+```bash theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+# With specific Python version
+codex mcp add ml-server -- uv run --python 3.11 --with fastmcp fastmcp run /path/to/server.py
+
+# Within a project directory
+codex mcp add project-server -- uv run --project /path/to/project --with fastmcp fastmcp run /path/to/server.py
+```
+
+## Using the Server
+
+Once your server is installed, you can start using your FastMCP server with Codex CLI. Run `/mcp` in a Codex session to see your active servers.
+
+Try asking Codex something like:
+
+> "Roll some dice for me"
+
+Codex will automatically detect your `roll_dice` tool and use it to fulfill your request.
+
+
 # Cursor 🤝 FastMCP
 Source: https://gofastmcp.com/docs/integrations/cursor
 
@@ -41416,7 +41902,11 @@ export GEMINI_API_KEY="your-api-key"
 
 Gemini's SDK interacts directly with the MCP client session. To call the server, you'll need to instantiate a FastMCP client, enter its connection context, and pass the client session to the Gemini SDK.
 
-```python {6, 10, 16} theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+> [!WARNING]
+>
+> `google-genai` releases through 3.9.0 can't convert FastMCP tools, so this example raises `AttributeError: 'bool' object has no attribute 'items'` before any request reaches Gemini. Every FastMCP tool's input schema sets `"additionalProperties": false`, and the SDK only accepts an object for that key. Google tracks the bug in [googleapis/python-genai#2393](https://github.com/googleapis/python-genai/issues/2393). This example can't run until a `google-genai` release includes the fix.
+
+```python {6, 10, 15} theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
 from pathlib import Path
 from fastmcp import Client
 from google import genai
@@ -41428,10 +41918,9 @@ gemini_client = genai.Client()
 async def main():
     async with mcp_client:
         response = await gemini_client.aio.models.generate_content(
-            model="gemini-2.0-flash",
+            model="gemini-3.8-flash",
             contents="Roll 3 dice!",
             config=genai.types.GenerateContentConfig(
-                temperature=0,
                 tools=[mcp_client.session],  # Pass the FastMCP client session
             ),
         )
@@ -42379,7 +42868,7 @@ A server that is already running over HTTP is configured with a `url` instead of
 }
 ```
 
-`transport` is optional; FastMCP infers it from the URL. A URL ending in `/sse` uses SSE, and anything else uses Streamable HTTP. `headers` is sent with every request. See [client transports](/docs/clients/transports) for the full set of options, including `auth` and per-server timeouts.
+`transport` is optional; FastMCP infers it from the URL. A URL ending in `/sse` uses SSE, and anything else uses Streamable HTTP. Clients such as Claude Code and VS Code name the transport in a `type` field instead (`"type": "sse"`), which FastMCP reads when `transport` is not set. `headers` is sent with every request. See [client transports](/docs/clients/transports) for the full set of options, including `auth` and per-server timeouts.
 
 ### Client Adoption
 
@@ -43394,6 +43883,12 @@ Use `timeout=None` on the HTTP client to disable timeouts, or an `httpx2.Timeout
 
 If you omit the `client` argument, FastMCP creates an HTTP client with a 30-second timeout using the first server URL in your OpenAPI specification.
 
+### Successful response schemas
+
+With output validation enabled (the default), generated tools accept the JSON schemas of all declared successful responses. For example, an operation can return a completed report with HTTP 200 or a job identifier with HTTP 202, even when those bodies have different fields. Error and `default` response schemas do not broaden the tool's output schema. An operation that also declares a bodiless success, such as HTTP 204, has no output schema because it may return without structured content.
+
+The primary response keeps its existing result format. If it is an object, object responses appear directly in `structured_content`; non-object alternatives use a `{"result": value}` wrapper, also present in `Client.call_tool(...).data`. If the primary response is non-object, all results use that wrapper and `.data` exposes the unwrapped value. `Client.call_tool(...).data` hydrates each object response to its own dataclass, so `result.data.report_id` keeps working for the HTTP 200 response and `result.data.job_id` works for the HTTP 202 response. Setting `validate_output=False` retains the primary response's existing behavior.
+
 ## Upstream HTTP errors
 
 When an OpenAPI request receives a non-success status, FastMCP reports the status and reason to the MCP caller. HTTP 429 retains the rate-limit message, "Rate limited by upstream API, please retry later". If your HTTP client returns a redirect response, the error includes its `Location` header. Redirect following is controlled by the HTTP client configuration.
@@ -43774,6 +44269,13 @@ await client.call_tool("search_products", {
 # The HTTP request will be: GET /products?category=electronics&min_price=100&brand=
 ```
 
+A query parameter declared as an object sends each of its keys as a separate parameter by default, and so does an object cookie parameter. FastMCP rejects a call when a key that the object's schema doesn't list:
+
+* is forbidden by the schema, with `additionalProperties: false`
+* would replace or repeat another parameter of the operation, or a query parameter or cookie you set on the HTTP client
+
+To keep a value such as a tenant ID out of callers' hands, set it with `params`, `cookies` or `headers` on the HTTP client, and leave it out of the spec you pass to FastMCP. A parameter or object property that the spec declares is the caller's to set, and it replaces the client's value.
+
 ### Path Parameters
 
 Path parameters are typically required by REST APIs. FastMCP:
@@ -43783,6 +44285,8 @@ Path parameters are typically required by REST APIs. FastMCP:
 * Raises clear errors for missing required parameters
 
 Path values must not contain `.` or `..` segments, including percent-encoded forms. Ordinary dotted names such as `report.json` are accepted.
+
+They must not contain slashes either, encoded or not. Many servers decode `%2F` before routing, so a `user_id` of `1/admin` could reach `/users/1/admin`, an endpoint your spec doesn't declare. If your API needs slashes in path values, such as GitLab project paths, pass `allow_path_slashes=True` to `FastMCP.from_openapi`, `FastMCP.from_fastapi` or `OpenAPIProvider`.
 
 ```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
 # ✅ This works
@@ -43810,6 +44314,14 @@ FastMCP handles array parameters according to OpenAPI specifications:
 # /items/red,blue,green
 ```
 
+OpenAPI's query styles define encodings for one level of values only. When a query array item or a query object property is itself an object or array, FastMCP sends that nested value as JSON, the same way it encodes nested values in form-urlencoded bodies. Scalar items and properties keep their usual encoding.
+
+```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+# Object query parameter with style=deepObject, explode=true
+# {"filter": {"status": "open", "tags": ["a", "b"]}}
+# ?filter[status]=open&filter[tags]=["a", "b"]  (before URL encoding)
+```
+
 ### Headers
 
 Header parameters are automatically converted to strings and included in the HTTP request.
@@ -43835,7 +44347,9 @@ For `multipart/form-data`, non-empty string arrays use one form field per elemen
 
 This applies when the property's `encoding` is omitted or explicitly uses the defaults: `style: form`, `explode: true`, `contentType: text/plain`, `allowReserved: false`, and no custom headers. Existing scalar fields and binary file parts keep their serialization.
 
-Other arrays are sent as a single field holding the list's Python string representation. That covers empty arrays (sent as `[]`), non-string arrays, and string arrays whose property declares a custom encoding such as `explode: false`, a JSON part, or a charset override.
+Object properties are sent as a JSON part with `Content-Type: application/json`, or the JSON `contentType` the property's `encoding` declares. Non-empty arrays of objects use one same-named JSON part per object. The property's schema decides this, so an empty array for an array-of-objects property is sent as the single JSON part `[]`. An `encoding` with a non-JSON `contentType` keeps the field as a Python string.
+
+Other arrays are sent as a single field holding the list's Python string representation. That covers other empty arrays (sent as `[]`), non-string arrays, and string arrays whose property declares a custom encoding such as `explode: false`, a JSON part, or a charset override.
 
 If a backend depended on Python list strings for non-empty string arrays, adapt it to read repeated fields.
 
@@ -43867,6 +44381,17 @@ await client.call_tool("create_pet", {
 The discriminator stays required; every variant field is optional, because only one variant applies to any given call.
 
 This trades local strictness for a schema models complete accurately. The generated schema permits any combination of variant fields, so sending `packSize` with `petType: "cat"` passes FastMCP's validation and is rejected by the API itself, exactly as it would be for any other HTTP client. Where two variants declare the same field differently, the declarations are combined with `anyOf` so that neither variant's constraints are advertised as applying to both.
+
+## Response Handling
+
+A tool returns a successful response according to its body. JSON bodies become structured content, validated against the output schema derived from the operation's success response. Text bodies (`text/*`, XML, YAML) are returned as text. Images and audio are returned as image and audio content, and any other binary body, such as a ZIP archive or PDF, as an embedded resource with base64 data and the response's media type. A body served as `application/octet-stream` or without a `Content-Type` is returned as text when it is valid UTF-8, and as binary otherwise.
+
+Only operations whose success responses all declare a JSON document get an output schema. Operations that can return a file or text, whether as an alternative media type or under another success status, don't, and neither do operations that describe a JSON response as `type: string, format: binary`, since that describes file content rather than a JSON document.
+
+```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+result = await client.call_tool("download_report", {"report_id": "q3"})
+# result.content[0] is an EmbeddedResource whose blob holds the base64-encoded file
+```
 
 
 # Permit.io Authorization 🤝 FastMCP
@@ -48854,170 +49379,6 @@ Retrieve a rendered prompt message list from the server.
 * `MCPError`: If the request results in a TimeoutError | JSONRPCError
 
 
-# fastmcp.client.mixins.resources
-Source: https://gofastmcp.com/docs/python-sdk/fastmcp-client-mixins-resources
-
-Resource-related methods for FastMCP Client.
-
-# `fastmcp.client.mixins.resources`
-
-Resource-related methods for FastMCP Client.
-
-## Classes
-
-### `ClientResourcesMixin` <sup>[https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L24](https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L24)</sup>
-
-Mixin providing resource-related methods for Client.
-
-**Methods:**
-
-#### `list_resources_mcp` <sup>[https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L29](https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L29)</sup>
-
-```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
-list_resources_mcp(self: Client) -> mcp_types.ListResourcesResult
-```
-
-Send a resources/list request and return the complete MCP protocol result.
-
-**Args:**
-
-* `cursor`: Optional pagination cursor from a previous request's nextCursor.
-* `cache_mode`: Response-cache behavior (only active with a cache and a modern
-  connection). See `list_tools_mcp`.
-
-**Returns:**
-
-* mcp_types.ListResourcesResult: The complete response object from the protocol,
-  containing the list of resources and any additional metadata.
-
-**Raises:**
-
-* `RuntimeError`: If called while the client is not connected.
-* `MCPError`: If the request results in a TimeoutError | JSONRPCError
-
-#### `list_resources` <sup>[https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L73](https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L73)</sup>
-
-```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
-list_resources(self: Client, max_pages: int = AUTO_PAGINATION_MAX_PAGES) -> list[mcp_types.Resource]
-```
-
-Retrieve all resources available on the server.
-
-This method automatically fetches all pages if the server paginates results,
-returning the complete list. For manual pagination control (e.g., to handle
-large result sets incrementally), use list_resources_mcp() with the cursor parameter.
-
-**Args:**
-
-* `max_pages`: Maximum number of pages to fetch before raising. Defaults to 250.
-
-**Returns:**
-
-* list\[mcp_types.Resource]: A list of all Resource objects.
-
-**Raises:**
-
-* `RuntimeError`: If the page limit is reached before pagination completes.
-* `MCPError`: If the request results in a TimeoutError | JSONRPCError
-
-#### `list_resource_templates_mcp` <sup>[https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L120](https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L120)</sup>
-
-```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
-list_resource_templates_mcp(self: Client) -> mcp_types.ListResourceTemplatesResult
-```
-
-Send a resources/listResourceTemplates request and return the complete MCP protocol result.
-
-**Args:**
-
-* `cursor`: Optional pagination cursor from a previous request's nextCursor.
-* `cache_mode`: Response-cache behavior (only active with a cache and a modern
-  connection). See `list_tools_mcp`.
-
-**Returns:**
-
-* mcp_types.ListResourceTemplatesResult: The complete response object from the protocol,
-  containing the list of resource templates and any additional metadata.
-
-**Raises:**
-
-* `RuntimeError`: If called while the client is not connected.
-* `MCPError`: If the request results in a TimeoutError | JSONRPCError
-
-#### `list_resource_templates` <sup>[https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L167](https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L167)</sup>
-
-```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
-list_resource_templates(self: Client, max_pages: int = AUTO_PAGINATION_MAX_PAGES) -> list[mcp_types.ResourceTemplate]
-```
-
-Retrieve all resource templates available on the server.
-
-This method automatically fetches all pages if the server paginates results,
-returning the complete list. For manual pagination control (e.g., to handle
-large result sets incrementally), use list_resource_templates_mcp() with the
-cursor parameter.
-
-**Args:**
-
-* `max_pages`: Maximum number of pages to fetch before raising. Defaults to 250.
-
-**Returns:**
-
-* list\[mcp_types.ResourceTemplate]: A list of all ResourceTemplate objects.
-
-**Raises:**
-
-* `RuntimeError`: If the page limit is reached before pagination completes.
-* `MCPError`: If the request results in a TimeoutError | JSONRPCError
-
-#### `read_resource_mcp` <sup>[https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L216](https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L216)</sup>
-
-```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
-read_resource_mcp(self: Client, uri: AnyUrl | str, meta: dict[str, Any] | None = None) -> mcp_types.ReadResourceResult
-```
-
-Send a resources/read request and return the complete MCP protocol result.
-
-**Args:**
-
-* `uri`: The URI of the resource to read. Can be a string or an AnyUrl object.
-* `meta`: Request metadata (e.g., for SEP-1686 tasks). Defaults to None.
-
-**Returns:**
-
-* mcp_types.ReadResourceResult: The complete response object from the protocol,
-  containing the resource contents and any additional metadata.
-
-**Raises:**
-
-* `RuntimeError`: If called while the client is not connected.
-* `MCPError`: If the request results in a TimeoutError | JSONRPCError
-
-#### `read_resource` <sup>[https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L278](https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L278)</sup>
-
-```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
-read_resource(self: Client, uri: AnyUrl | str) -> list[mcp_types.TextResourceContents | mcp_types.BlobResourceContents]
-```
-
-Read the contents of a resource or resolved template.
-
-**Args:**
-
-* `uri`: The URI of the resource to read. Can be a string or an AnyUrl object.
-* `version`: Specific version to read. If None, reads highest version.
-* `meta`: Optional request-level metadata.
-
-**Returns:**
-
-* list\[mcp_types.TextResourceContents | mcp_types.BlobResourceContents]:
-  A list of content objects.
-
-**Raises:**
-
-* `RuntimeError`: If called while the client is not connected.
-* `MCPError`: If the request results in a TimeoutError | JSONRPCError
-
-
 # fastmcp.decorators
 Source: https://gofastmcp.com/docs/python-sdk/fastmcp-decorators
 
@@ -49620,6 +49981,26 @@ def run_query(sql: Textarea) -> str:
 Source: https://gofastmcp.com/docs/updates
 
 Summaries of each FastMCP release, with links to the full release notes on GitHub.
+
+**FastMCP 4.2.10**
+
+December 15, 2026
+
+> [card] [FastMCP v4.2.10: Hang Ten](https://github.com/PrefectHQ/fastmcp/releases/tag/v4.2.10)
+>
+> This release ships security fixes, and two of them change behavior. OpenAPI tools now reject path parameter values that contain slashes, as they already rejected dot segments; APIs that need slashes in path values, such as GitLab project paths, pass `allow_path_slashes=True` to `from_openapi`, `from_fastapi` or `OpenAPIProvider`. Object arguments sent as separate query parameters or cookies can no longer carry keys their schema forbids, or undeclared keys that would override another parameter of the request, including one pinned on the HTTP client. Multi-round-trip `input_responses` and `request_state` are read only by their wire names, and the `fastmcp dev apps` host keeps the app frame on the app's page.
+>
+> Thanks to our 65 contributors, including 40 first-time contributors.
+
+**FastMCP 3.4.15**
+
+December 12, 2026
+
+> [card] [FastMCP v3.4.15: Token Resistance](https://github.com/PrefectHQ/fastmcp/releases/tag/v3.4.15)
+>
+> **A 3.x proxy that authenticates its callers no longer forwards the client's `Authorization` header to the backend server.** If your backend relied on receiving that token, give it its own credentials by setting `auth` or `headers` on the proxy's backend transport. Proxies without authentication still forward the header.
+>
+> Thanks to our 2 contributors.
 
 **FastMCP 4.2.9**
 
@@ -50722,6 +51103,170 @@ December 1, 2024
 > Because life's too short for boilerplate.
 >
 > This is where it all started. FastMCP’s launch post introduced a clean, Pythonic way to build MCP servers without the protocol overhead. Just write functions; FastMCP handles the rest. What began as a weekend project quickly became the foundation of a growing ecosystem.
+
+
+# fastmcp.client.mixins.resources
+Source: https://gofastmcp.com/docs/python-sdk/fastmcp-client-mixins-resources
+
+Resource-related methods for FastMCP Client.
+
+# `fastmcp.client.mixins.resources`
+
+Resource-related methods for FastMCP Client.
+
+## Classes
+
+### `ClientResourcesMixin` <sup>[https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L24](https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L24)</sup>
+
+Mixin providing resource-related methods for Client.
+
+**Methods:**
+
+#### `list_resources_mcp` <sup>[https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L29](https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L29)</sup>
+
+```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+list_resources_mcp(self: Client) -> mcp_types.ListResourcesResult
+```
+
+Send a resources/list request and return the complete MCP protocol result.
+
+**Args:**
+
+* `cursor`: Optional pagination cursor from a previous request's nextCursor.
+* `cache_mode`: Response-cache behavior (only active with a cache and a modern
+  connection). See `list_tools_mcp`.
+
+**Returns:**
+
+* mcp_types.ListResourcesResult: The complete response object from the protocol,
+  containing the list of resources and any additional metadata.
+
+**Raises:**
+
+* `RuntimeError`: If called while the client is not connected.
+* `MCPError`: If the request results in a TimeoutError | JSONRPCError
+
+#### `list_resources` <sup>[https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L73](https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L73)</sup>
+
+```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+list_resources(self: Client, max_pages: int = AUTO_PAGINATION_MAX_PAGES) -> list[mcp_types.Resource]
+```
+
+Retrieve all resources available on the server.
+
+This method automatically fetches all pages if the server paginates results,
+returning the complete list. For manual pagination control (e.g., to handle
+large result sets incrementally), use list_resources_mcp() with the cursor parameter.
+
+**Args:**
+
+* `max_pages`: Maximum number of pages to fetch before raising. Defaults to 250.
+
+**Returns:**
+
+* list\[mcp_types.Resource]: A list of all Resource objects.
+
+**Raises:**
+
+* `RuntimeError`: If the page limit is reached before pagination completes.
+* `MCPError`: If the request results in a TimeoutError | JSONRPCError
+
+#### `list_resource_templates_mcp` <sup>[https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L120](https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L120)</sup>
+
+```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+list_resource_templates_mcp(self: Client) -> mcp_types.ListResourceTemplatesResult
+```
+
+Send a resources/listResourceTemplates request and return the complete MCP protocol result.
+
+**Args:**
+
+* `cursor`: Optional pagination cursor from a previous request's nextCursor.
+* `cache_mode`: Response-cache behavior (only active with a cache and a modern
+  connection). See `list_tools_mcp`.
+
+**Returns:**
+
+* mcp_types.ListResourceTemplatesResult: The complete response object from the protocol,
+  containing the list of resource templates and any additional metadata.
+
+**Raises:**
+
+* `RuntimeError`: If called while the client is not connected.
+* `MCPError`: If the request results in a TimeoutError | JSONRPCError
+
+#### `list_resource_templates` <sup>[https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L167](https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L167)</sup>
+
+```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+list_resource_templates(self: Client, max_pages: int = AUTO_PAGINATION_MAX_PAGES) -> list[mcp_types.ResourceTemplate]
+```
+
+Retrieve all resource templates available on the server.
+
+This method automatically fetches all pages if the server paginates results,
+returning the complete list. For manual pagination control (e.g., to handle
+large result sets incrementally), use list_resource_templates_mcp() with the
+cursor parameter.
+
+**Args:**
+
+* `max_pages`: Maximum number of pages to fetch before raising. Defaults to 250.
+
+**Returns:**
+
+* list\[mcp_types.ResourceTemplate]: A list of all ResourceTemplate objects.
+
+**Raises:**
+
+* `RuntimeError`: If the page limit is reached before pagination completes.
+* `MCPError`: If the request results in a TimeoutError | JSONRPCError
+
+#### `read_resource_mcp` <sup>[https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L216](https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L216)</sup>
+
+```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+read_resource_mcp(self: Client, uri: AnyUrl | str, meta: dict[str, Any] | None = None) -> mcp_types.ReadResourceResult
+```
+
+Send a resources/read request and return the complete MCP protocol result.
+
+**Args:**
+
+* `uri`: The URI of the resource to read. Can be a string or an AnyUrl object.
+* `meta`: Request metadata (e.g., for SEP-1686 tasks). Defaults to None.
+
+**Returns:**
+
+* mcp_types.ReadResourceResult: The complete response object from the protocol,
+  containing the resource contents and any additional metadata.
+
+**Raises:**
+
+* `RuntimeError`: If called while the client is not connected.
+* `MCPError`: If the request results in a TimeoutError | JSONRPCError
+
+#### `read_resource` <sup>[https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L278](https://github.com/PrefectHQ/fastmcp/blob/main/fastmcp_slim/fastmcp/client/mixins/resources.py#L278)</sup>
+
+```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+read_resource(self: Client, uri: AnyUrl | str) -> list[mcp_types.TextResourceContents | mcp_types.BlobResourceContents]
+```
+
+Read the contents of a resource or resolved template.
+
+**Args:**
+
+* `uri`: The URI of the resource to read. Can be a string or an AnyUrl object.
+* `version`: Specific version to read. If None, reads highest version.
+* `meta`: Optional request-level metadata.
+
+**Returns:**
+
+* list\[mcp_types.TextResourceContents | mcp_types.BlobResourceContents]:
+  A list of content objects.
+
+**Raises:**
+
+* `RuntimeError`: If called while the client is not connected.
+* `MCPError`: If the request results in a TimeoutError | JSONRPCError
 
 
 # fastmcp.client.mixins.skills
