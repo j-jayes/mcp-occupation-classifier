@@ -2534,7 +2534,7 @@ New in version `4.0.0`
 
 When a FastMCP client runs without a human present — a backend service, a scheduled job, a CI pipeline, one MCP server calling another — it cannot complete the browser-based [OAuth](/docs/clients/auth/oauth) flow. Instead it authenticates as itself using the OAuth 2.0 **client credentials** grant: the client presents its own credentials directly to the authorization server, receives an access token, and attaches that token to every request. There is no redirect, no consent screen, and no user.
 
-FastMCP provides two providers for this, both implementing the `httpx2.Auth` interface so they drop into the same `auth=` parameter as every other client auth option. You pass the **MCP server URL**, not a token endpoint — the token endpoint is discovered from the server's OAuth metadata, exactly as the interactive `OAuth` helper does. As with `OAuth`, you can omit the URL entirely and let the transport supply it.
+FastMCP provides three providers for this, all implementing the `httpx2.Auth` interface so they drop into the same `auth=` parameter as every other client auth option. You pass the **MCP server URL**, not a token endpoint — the token endpoint is discovered from the server's OAuth metadata, exactly as the interactive `OAuth` helper does. As with `OAuth`, you can omit the URL entirely and let the transport supply it.
 
 ## Client ID and Secret
 
@@ -2614,6 +2614,40 @@ If you already have a JWT from an identity provider, wrap it with `static_assert
 * **`scopes`** (`str | list[str]`, optional): Scopes to request, as a space-separated string or a list.
 * **`issuer`** (`str`, optional): New in version `4.1.2` The issuer identifier of the authorization server that issued these credentials. Credentials are only sent to an authorization server whose discovered metadata names this issuer. Always set it.
 * **`token_storage`** (`AsyncKeyValue`, optional): A key-value store for the acquired token. Defaults to in-memory storage.
+
+## JWT Bearer Grant
+
+Some servers accept a JWT signed by your agent's platform as the grant itself, such as a [workload authorization grant](/docs/servers/auth/oauth-proxy#workload-authorization-grants). The client sends it to the token endpoint with the RFC 7523 `jwt-bearer` grant and no client authentication: there is no client ID or secret, because the signed JWT is the credential. Use `JWTBearerOAuthProvider` with an `assertion_provider` that asks your platform for a grant addressed to the authorization server's issuer:
+
+```python test="skip" theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+from fastmcp import Client
+from fastmcp.client.auth import JWTBearerOAuthProvider
+
+
+async def get_grant(audience: str) -> str:
+    # Ask your agent platform for a grant whose `aud` is `audience`.
+    return await my_platform.sign_grant(audience=audience)
+
+
+auth = JWTBearerOAuthProvider(
+    assertion_provider=get_grant,
+    issuer="https://auth.example.com",
+)
+
+async with Client("https://example.com/mcp", auth=auth) as client:
+    await client.list_tools()
+```
+
+Grants are short-lived and single-use, so the callback runs again whenever the access token expires. No refresh token is used.
+
+### `JWTBearerOAuthProvider` Parameters
+
+* **`mcp_url`** (`str`, optional): Full URL to the MCP endpoint. Omit it when passing the provider to `Client(auth=...)`.
+* **`assertion_provider`** (`Callable[[str], Awaitable[str]]`, required): Async callback that receives the authorization server's issuer identifier and returns the signed JWT to present.
+* **`scopes`** (`str | list[str]`, optional): Scopes to request, as a space-separated string or a list.
+* **`issuer`** (`str`, optional): The issuer identifier of the authorization server the grant is meant for. Grants are only requested for, and sent to, an authorization server whose discovered metadata names this issuer. Always set it.
+* **`token_storage`** (`AsyncKeyValue`, optional): A key-value store for the acquired token. Defaults to in-memory storage.
+* **`cache_key`** (`str`, optional): Names the workload, such as its agent ID, whose tokens are cached in `token_storage`. Providers that share a store reuse tokens only when their keys match. Without a key, each provider keeps its tokens to itself, and none survive a restart.
 
 
 # OAuth Authentication
@@ -4989,64 +5023,24 @@ async with client:
     )
 ```
 
-### Handle a two-second timeout
+### Handling Timeouts
 
-When a tool call outlives its `timeout`, the client raises `MCPError` with the JSON-RPC code `REQUEST_TIMEOUT` (-32001). It does not raise `ToolError`, which is only for tools that report a failure. A bare `call_tool(..., timeout=2.0)` therefore ends the script with an unhandled `MCPError` when the tool is slow. Catch `MCPError`, report the timeout when the code matches, and re-raise everything else so real failures are not hidden.
+When a call exceeds its `timeout`, the client raises `MCPError` with the JSON-RPC code `REQUEST_TIMEOUT`. `ToolError` is reserved for failures the tool itself reports. Catch `MCPError`, check the code, and re-raise other errors:
 
-This server has one tool that takes five seconds:
-
-```python server.py theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
-import asyncio
-
-from fastmcp import FastMCP
-
-mcp = FastMCP("Slow Server")
-
-
-@mcp.tool
-async def slow_task() -> str:
-    """Take longer than the client is willing to wait."""
-    await asyncio.sleep(5)
-    return "done"
-
-
-if __name__ == "__main__":
-    mcp.run(show_banner=False)
-```
-
-This client starts that server over stdio, calls the tool with a two-second timeout, and reports the expected timeout:
-
-```python client.py theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
-import asyncio
-from pathlib import Path
-
+```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
 from mcp import MCPError
 from mcp_types import REQUEST_TIMEOUT
 
-from fastmcp import Client
-
-
-async def main():
-    async with Client(Path("server.py")) as client:
-        try:
-            result = await client.call_tool("slow_task", timeout=2.0)
-            print(result.data)
-        except MCPError as exc:
-            if exc.code != REQUEST_TIMEOUT:
-                raise
-            print(f"Timed out as expected: {exc.message}")
-
-
-asyncio.run(main())
+async with client:
+    try:
+        result = await client.call_tool("long_running_task", timeout=2.0)
+    except MCPError as exc:
+        if exc.code != REQUEST_TIMEOUT:
+            raise
+        print(f"Timed out: {exc.message}")
 ```
 
-Run it with `python client.py`. On FastMCP 4.2.8 the output is the following, and the process exits with code 0:
-
-```text theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
-Timed out as expected: Request 'tools/call' timed out
-```
-
-The same handler works when the client sets the timeout for every request with `Client(..., timeout=2.0)`, and over HTTP with `Client("http://127.0.0.1:8000/mcp")`. A per-call `timeout` takes precedence over the client-level one.
+`Client(..., timeout=2.0)` sets a default timeout for every request. A per-call `timeout` overrides it.
 
 ## Structured Results
 
@@ -9590,7 +9584,7 @@ The AWS Cognito provider validates every token it receives:
 
 * **Signature Verification**: Validates tokens against AWS Cognito's public keys (JWKS)
 * **Expiration Checking**: Automatically rejects expired tokens
-* **Issuer Validation**: Ensures tokens come from your specific AWS Cognito user pool
+* **Issuer Validation**: Ensures tokens come from your specific AWS Cognito user pool, on either its original or its [updated issuer](https://docs.aws.amazon.com/cognito/latest/developerguide/federation-endpoints.html#user-pool-oidc-issuer)
 * **Client Validation**: Ensures the token's `client_id` claim matches your app client
 * **Scope Enforcement**: Verifies required OAuth scopes are present
 
@@ -12557,6 +12551,112 @@ The subject asserted in the ID-JAG flows into the normal FastMCP auth context. T
 >
 > Replay protection is per-process. Each server process tracks seen `jti` values in memory, so a horizontally-scaled deployment running multiple workers or replicas could accept the same assertion once per process. The same applies to revocation of ID-JAG access tokens: they are self-contained, so revocation is tracked in-process until the token's (short, 5-minute default) natural expiry. For deployments that require strict single-use enforcement across replicas, configure sticky routing so a given client's requests reach the same process, or place a shared store in front of the token endpoint. This mirrors the posture of CIMD `private_key_jwt` replay protection, which is also per-process.
 
+## Workload Authorization Grants
+
+> [!WARNING]
+>
+> Workload authorization grants are experimental. They follow an early IETF draft ([draft-carleton-workload-authz-grant](https://datatracker.ietf.org/doc/draft-carleton-workload-authz-grant/)) and an experimental MCP extension, so `fastmcp.experimental.auth` and the `workload_grant` parameter may change without deprecation.
+
+A workload authorization grant lets an unattended agent call your server as itself: no person signs in, no client secret is shared, and you register no OAuth client per agent. The platform that runs the agent signs a short-lived JWT naming the agent and your authorization server. The agent presents it at the token endpoint with the RFC 7523 `jwt-bearer` grant and no client authentication, and the proxy mints a short-lived access token for that agent. You trust each platform once, by its issuer, and decide with your own policy what each of its agents may do.
+
+To accept grants, pass a `WorkloadGrant` configuration listing the platforms you trust. The `policy` callable receives the grant's verified claims and returns whether the agent may get a token. This example lets one release agent call a deployment tool:
+
+```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+from fastmcp import FastMCP
+from fastmcp.experimental.auth import WorkloadGrant
+from fastmcp.server.auth import OAuthProxy
+from fastmcp.server.auth.providers.jwt import JWTVerifier
+from fastmcp.server.dependencies import get_access_token
+
+PLATFORM = "https://agents.example.com"
+RELEASE_AGENT = "wimse://agents.example.com/agent/release-bot"
+
+
+def allow_release_agent(claims: dict) -> bool:
+    return claims["iss"] == PLATFORM and claims["sub"] == RELEASE_AGENT
+
+
+auth = OAuthProxy(
+    upstream_authorization_endpoint="https://accounts.example.com/authorize",
+    upstream_token_endpoint="https://accounts.example.com/token",
+    upstream_client_id="your-client-id",
+    upstream_client_secret="your-client-secret",
+    token_verifier=JWTVerifier(
+        jwks_uri="https://accounts.example.com/.well-known/jwks.json",
+        issuer="https://accounts.example.com",
+    ),
+    base_url="https://your-server.com",
+    workload_grant=WorkloadGrant(
+        trusted_issuers=[PLATFORM],
+        algorithm="ES256",
+        policy=allow_release_agent,
+    ),
+)
+
+mcp = FastMCP("Deployments", auth=auth)
+
+
+@mcp.tool
+def deploy(version: str) -> str:
+    token = get_access_token()
+    return f"{token.subject} deployed {version}"
+```
+
+People keep signing in through the upstream provider as before. Workload grants and [identity assertion](#identity-assertion-sep-990) can be enabled together: the grant's `typ` header decides which one applies. When workload grants are configured, the proxy advertises the `urn:ietf:params:oauth:grant-type:jwt-bearer` grant type and the `urn:ietf:params:oauth:grant-profile:wag` grant profile in its authorization server metadata.
+
+> [!WARNING]
+>
+> Without a `policy`, every agent of a trusted platform can get a token. Identify an agent by `iss` and `sub` together, because a `sub` is only unique within the platform that issued it, and do not authorize on display names.
+
+### Validating Grants
+
+For each grant presented at the token endpoint, the proxy checks that:
+
+* the JOSE header `typ` is `oauth-wag+jwt`;
+* the `iss` claim is one of the configured `trusted_issuers`;
+* the signature verifies against that issuer's keys, never keys named in the grant;
+* the `aud` claim is this authorization server's issuer, the `issuer` value published at `/.well-known/oauth-authorization-server`;
+* `exp`, `iat`, and `nbf` place the grant within a short lifetime;
+* the `jti` has not been seen before from the same issuer; and
+* the `resource` parameter, when sent, names this server.
+
+Signing keys are discovered from `{issuer}/.well-known/openid-configuration`, and that document must name the same issuer. Set `jwks_uris` for platforms that publish keys elsewhere. Verification assumes `RS256` unless you set `algorithm`, or `algorithms` per issuer.
+
+### Scopes
+
+The scopes a token carries are decided in three steps. The limit is `scopes` on `WorkloadGrant`, or the server's own scopes (`valid_scopes`, or the token verifier's required scopes) when you leave it out. The grant's `scope` claim, set by the platform, can narrow that limit. The token request's `scope` parameter picks from what remains, and a request for anything else is refused with `invalid_scope`.
+
+```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+from fastmcp.experimental.auth import WorkloadGrant
+
+workload_grant = WorkloadGrant(
+    trusted_issuers=["https://agents.example.com"],
+    algorithm="ES256",
+    scopes=["deploy:read", "deploy:write"],
+)
+```
+
+### The Agent's Identity
+
+The grant's `sub` becomes the token's subject, and its `iss` is reported as the token's issuer, so `UserSession`, session ownership, and background tasks keep agents of different platforms apart. Every other claim the platform signed, such as an agent or workspace ID, is available to tools under the `workload` claim:
+
+```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+from fastmcp import FastMCP
+from fastmcp.server.dependencies import get_access_token
+
+mcp = FastMCP("Deployments")
+
+
+@mcp.tool
+def calling_agent() -> str:
+    token = get_access_token()
+    return token.claims["workload"].get("agent_id", token.subject)
+```
+
+No refresh token is issued. The agent presents a fresh grant when its access token expires, after 5 minutes by default (`access_token_expiry_seconds`). Replay protection and revocation are per-process, with the same caveat as identity assertion above.
+
+To call a server that accepts workload grants from a FastMCP client, use [`JWTBearerOAuthProvider`](/docs/clients/auth/client-credentials#jwt-bearer-grant).
+
 ## Security
 
 ### Key and Storage Management
@@ -13273,7 +13373,7 @@ Token validation must address several security requirements: signature verificat
 
 The challenge in MCP environments is that clients need to obtain valid tokens before making requests, but the MCP protocol doesn't provide built-in discovery mechanisms for token endpoints. Clients must obtain tokens through separate channels or prior configuration.
 
-On the streamable-HTTP transport, each session is additionally bound to the credential that created it: a request that presents a different credential for an existing `Mcp-Session-Id` is rejected with a 404, exactly as if the session did not exist. A leaked session id is therefore useless without the original credential. Session identity is the `(client_id, issuer, subject)` triple your verifier populates.
+On the streamable-HTTP transport, each session is additionally bound to the credential that created it: a request that presents a different credential for an existing `Mcp-Session-Id` is rejected with a 404, exactly as if the session did not exist. A leaked session id is therefore useless without the original credential. Session identity is the `(client_id, issuer, subject)` triple your verifier populates. A token without a subject does not say which user it belongs to, so its session is bound to that access token: after the client gets a new token, it has to start a new session.
 
 ## TokenVerifier Class
 
@@ -16563,6 +16663,34 @@ Each event type's events are a Redis stream, and a client's cursor is a Redis st
 
 The URL can be anything [Docket](https://github.com/chrisguidry/docket) accepts, because Docket makes the connection: `redis://` and `rediss://` URLs, Redis Cluster and Sentinel URLs, and `memory://` for tests, where servers in one process that use the same `memory://` URL share a log. If your application already has a Docket open, for example the one [background tasks](/docs/servers/tasks) run on, pass it as `RedisEventLog(docket=...)` instead of a URL and the log uses its connection.
 
+### Keeping the log over HTTP
+
+If your host provides an HTTP event log, one server process can emit an event and another can answer the next poll. Set `FASTMCP_EVENTS_REMOTE_URL` to the service's base URL before creating `EventsExtension()`. With the variable unset, the same code keeps events in memory for local development.
+
+You can also choose the log in Python. Passing `log=` takes precedence over the environment variable. On a host that only runs during a request, turn off push so clients poll for events.
+
+```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
+from fastmcp import FastMCP
+from fastmcp_events import EventsExtension
+from fastmcp_events.remote_log import RemoteEventLog
+
+mcp = FastMCP("builds")
+log = RemoteEventLog("https://events.example.com")
+mcp.add_extension(EventsExtension(log=log, push=False))
+```
+
+The service controls retention and implements three operations under the base URL. Cursors are opaque strings.
+
+| Request | Response |
+| - | - |
+| `GET /v1/events/head` with query parameter `name` | An object with the current `cursor`. The first poll starts here. |
+| `POST /v1/events` with a JSON object containing `name`, `data`, and any `event_id`, `timestamp` and `meta` | A successful HTTP status once the service has stored the event. |
+| `GET /v1/events` with query parameters `name`, `cursor` and `count` | A page with `start`, `cursor`, `truncated`, `more` and `entries`. Each entry pairs a `cursor` with an `event` in the same format as the write, without `name`. |
+
+The service sets `truncated` when it can no longer resume from the requested cursor and `more` when another page is available. The log opens one HTTP client with the server's lifespan. For authentication, pass an open `httpx2.AsyncClient` as `client=` to `RemoteEventLog` and close it when the server stops.
+
+Push streams check the remote log at the poll interval. The HTTP API has no source positions or leases, so it can't run `@events.source` listeners. Use `events.emit()` from a tool or request handler, or use a [Redis log](#keeping-the-log-in-redis) to coordinate background sources.
+
 ## Rejecting and ending subscriptions
 
 A reader turns a subscription away by raising `MCPError` from `mcp.shared.exceptions`. For example, use the extension's `Forbidden` code (`-32024`) when the caller may not see the events they asked for. A poll answers with that error. A push stream answers with it too if its first read fails, before the stream opens.
@@ -16608,7 +16736,7 @@ How you host the server decides which delivery modes it can offer and where its 
 
 ### Push needs a long-lived response
 
-Push works for every event type with no extra code. For emitted events, an open `events/stream` request gets each event as soon as it is emitted. For a reader, the server calls the reader on the poll interval while the stream is open. Either way the server sends a heartbeat when nothing else has been sent.
+Push works for every event type with no extra code. With the in-memory and Redis logs, an open `events/stream` request gets each event as soon as it is emitted. For a reader or an HTTP log, the server checks for events on the poll interval while the stream is open. Either way the server sends a heartbeat when nothing else has been sent.
 
 Push needs a host that keeps a response open. Serverless and other stateless hosts that buffer responses, cut them off after a time limit or run nothing between requests can't carry it, and neither can an HTTP app created with `json_response=True`, where FastMCP refuses the stream and the client falls back to polling. On hosts like those, turn push off so clients are told to poll from the start:
 
@@ -18023,7 +18151,7 @@ See [Storage Backends](/docs/servers/storage-backends) for complete options.
 
 > [!NOTE]
 >
-> Cache keys include the method name, arguments, the requested component version, and the caller's access token — entries are partitioned per token, so responses cannot leak across users with different permissions. Unauthenticated callers (including STDIO) share a single anonymous partition. Data derived from request context *other than* the auth token — custom HTTP headers, session state — is not part of the key, so disable caching for tools whose results depend on it.
+> Cache keys include the method name, arguments, the requested component version, and the caller's access token with its scopes and claims — entries are partitioned per token and per grant, so responses cannot leak across users with different permissions, or to a token whose scopes were reduced since the response was cached. On every hit the component is looked up again, so a cached response is not served for a tool, resource or prompt that has since been disabled, hidden or denied to the caller. Unauthenticated callers (including STDIO) share a single anonymous partition. Data derived from request context *other than* the auth token — custom HTTP headers, session state — is not part of the key, so disable caching for tools whose results depend on it.
 
 ### Rate Limiting
 
@@ -23739,7 +23867,7 @@ This differs from the other transports:
 
 Use the in-process approach for tests of your own server's behavior. Use a stdio or HTTP transport when you want to check how the server runs as a deployed process, such as its command line, environment variables or authentication over HTTP. The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) is an interactive tool for exploring a running server by hand, which is useful for manual debugging and complements automated tests.
 
-The examples on this page use the following server, which has a tool that can fail, a resource, a resource template and a prompt. They were run against FastMCP 4.2.
+The examples on this page use the following server, which has a tool that can fail, a resource, a resource template and a prompt.
 
 ```python server.py theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
 from fastmcp import FastMCP
@@ -24671,50 +24799,7 @@ def list_orders() -> list[dict]:
     ]
 ```
 
-To have the host show those rows as a sortable, searchable table, or show numbers as a chart, set `app=True` and return a [Prefab](https://prefab.prefect.io) component. This needs the `apps` extra (`pip install "fastmcp[apps]"`) and is an evolving feature; see [Rendering Forms and Charts with MCP Apps](#rendering-forms-and-charts-with-mcp-apps).
-
-```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
-from prefab_ui.components import DataTable, DataTableColumn
-from prefab_ui.components.charts import BarChart, ChartSeries
-
-from fastmcp import FastMCP
-
-mcp = FastMCP("Orders")
-
-@mcp.tool(app=True)
-def orders_table() -> DataTable:
-    """Show recent orders in a sortable, searchable table."""
-    orders = [
-        {"order_id": 1001, "customer": "Acme", "total": 249.50},
-        {"order_id": 1002, "customer": "Globex", "total": 80.00},
-    ]
-    return DataTable(
-        columns=[
-            DataTableColumn(key="order_id", header="Order", sortable=True),
-            DataTableColumn(key="customer", header="Customer", sortable=True),
-            DataTableColumn(key="total", header="Total", sortable=True),
-        ],
-        rows=orders,
-        search=True,
-    )
-
-@mcp.tool(app=True)
-def quarterly_revenue() -> BarChart:
-    """Show quarterly revenue as a bar chart."""
-    data = [
-        {"quarter": "Q1", "revenue": 42000},
-        {"quarter": "Q2", "revenue": 51000},
-        {"quarter": "Q3", "revenue": 47000},
-        {"quarter": "Q4", "revenue": 63000},
-    ]
-    return BarChart(
-        data=data,
-        series=[ChartSeries(data_key="revenue", label="Revenue")],
-        x_axis="quarter",
-    )
-```
-
-These tools return a Prefab component tree as `structuredContent` and the text `[Rendered Prefab UI]`. The host decides whether to render it.
+To render records as an interactive table or chart in hosts that support it, see [MCP Apps](/docs/apps/overview).
 
 ### Structured Output
 
@@ -25257,33 +25342,6 @@ Client-specific behavior:
 
 * **ChatGPT**: Skips confirmation prompts for read-only tools in Chat mode (see [ChatGPT integration](/docs/integrations/chatgpt))
 * **Claude**: Uses hints to understand tool safety profiles and make better execution decisions
-
-## Rendering Forms and Charts with MCP Apps
-
-Tools can return interactive forms, tables, and charts instead of text by using [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview), an extension to the core MCP specification. Set `app=True` on `@mcp.tool` and return a [Prefab](https://prefab.prefect.io) component for a table or chart, or add the built-in [`FormInput`](/docs/apps/providers/form) provider to collect validated input from a Pydantic model:
-
-```python theme={"theme":{"light":"snazzy-light","dark":"dark-plus"}}
-from typing import Literal
-
-from pydantic import BaseModel, Field
-from fastmcp import FastMCP
-from fastmcp.apps.form import FormInput
-
-class BugReport(BaseModel):
-    title: str = Field(description="Brief summary")
-    severity: Literal["low", "medium", "high", "critical"]
-
-mcp = FastMCP("My Server")
-mcp.add_provider(FormInput(model=BugReport))
-```
-
-This registers a `collect_bugreport` tool that returns the form and an app-only `submit_form` tool that validates the submission. Charts (`BarChart`, `LineChart`, `PieChart` and others) and `DataTable` follow the same `app=True` pattern shown in [Tables and Charts](#tables-and-charts).
-
-> [!WARNING]
->
-> MCP Apps is an extension to the MCP specification, and host support varies by client. The server sends the UI and the host decides whether to render it. Use `ctx.client_supports_extension` to fall back to text (see [Checking client support](/docs/apps/low-level#checking-client-support)). Prefab is under active development with frequent breaking changes, so pin `prefab-ui` in your own dependencies and treat these features as evolving.
-
-For the full workflow, see the [Apps overview](/docs/apps/overview), the [Quickstart](/docs/apps/quickstart), and [Interactive Tools](/docs/apps/prefab). The `app` parameter is described in [Decorator Arguments](#decorator-arguments).
 
 ## Notifications
 
@@ -27747,6 +27805,194 @@ Server-level transforms override provider-level transforms. If a component is di
 Source: https://gofastmcp.com/docs/changelog
 
 Release notes for every FastMCP version, with the changes, fixes, and contributors in each release.
+
+**v4.2.11**
+
+2026-12-22
+
+**[v4.2.11: Mistaken Identity](https://github.com/PrefectHQ/fastmcp/releases/tag/v4.2.11)**
+
+This release ships security fixes for the client, background tasks, OAuth servers, resource templates and response caching. Upgrade `fastmcp-tasks` along with `fastmcp` if you run tools as tasks. FastMCP 3.x users should upgrade to 3.4.17.
+
+**Background tasks on mounted servers** now go through the same middleware, tool version and name lookup as a direct call. Two setups are refused as tasks and still work as direct calls: mounted middleware that rewrites a transformed tool's arguments or switches its version, and a call that resolves to a tool other than the first of several sharing a name. Mount with a `namespace` to keep names apart.
+
+**Tokens without a subject** no longer share anything between users of one OAuth client. Their sessions and tasks belong to that exact token, so a client that gets a new token starts a new session. Tokens that carry `sub` are unaffected.
+
+**OAuth.** FastMCP's `/token`, `/authorize`, `/register` and `/consent` routes answer request bodies over 4 MiB with 413. The client refreshes a stored token only at the server that issued it, and starts a new login when it can't discover that server after a restart.
+
+`ResponseCachingMiddleware` looks a component up again before serving its cached result, so disabling or hiding it takes effect immediately. A proxy refuses resource URIs with `.` or `..` path segments. A template that uses one wildcard name twice, like `x://{a*}/{b*}/{a*}`, no longer matches URIs longer than a few hundred characters. Generative UI code runs in its own sandbox for each call and stops after 60 seconds.
+
+The `mcp` extra now requires `truststore` 0.10.5 or newer, and `fastmcp-tasks` requires `pydocket` 0.34.0 or newer, so a list or dict default can't stop the worker. OpenAPI tools return `text/plain` responses as text even when they look like numbers or booleans, and code mode raises an error when a tool asks the client for input. `fastmcp-events` adds `RemoteEventLog` for sharing events between servers over HTTP; a custom event log that runs sources must now subclass `SourceLog`. `OAuthProxy` can accept workload authorization grants, an experimental way for an unattended agent to call a server as itself. The proxy session change in 4.2.11a1 is not part of this release.
+
+Thanks to our 30 contributors, including 21 first-time contributors.
+
+### Enhancements ✨
+
+* Exempt urllib3 from the dependency cooldown and lock 2.8.1 by [@zzstoatzz](https://github.com/zzstoatzz) in [#7512](https://github.com/PrefectHQ/fastmcp/pull/7512)
+* Show one current triage review per PR by [@zzstoatzz](https://github.com/zzstoatzz) in [#7449](https://github.com/PrefectHQ/fastmcp/pull/7449)
+* Accept workload authorization grants on the OAuth proxy by [@zzstoatzz](https://github.com/zzstoatzz) in [#7517](https://github.com/PrefectHQ/fastmcp/pull/7517)
+* Show SDK conformance as a grid of cells by [@zzstoatzz](https://github.com/zzstoatzz) in [#7557](https://github.com/PrefectHQ/fastmcp/pull/7557)
+* Support the MCP Events extension in the TypeScript client by [@jakekaplan](https://github.com/jakekaplan) in [#7574](https://github.com/PrefectHQ/fastmcp/pull/7574)
+* Release fastmcp-ts 1.20.0 by [@jakekaplan](https://github.com/jakekaplan) in [#7576](https://github.com/PrefectHQ/fastmcp/pull/7576)
+* Add RemoteEventLog for sharing emitted events over HTTP by [@jakekaplan](https://github.com/jakekaplan) in [#7546](https://github.com/PrefectHQ/fastmcp/pull/7546)
+* Limit request bodies on every OAuth route by [@zzstoatzz](https://github.com/zzstoatzz), [@visionxstack](https://github.com/visionxstack), [@frostyhand](https://github.com/frostyhand), and [@gmyuval](https://github.com/gmyuval) in [#7615](https://github.com/PrefectHQ/fastmcp/pull/7615)
+* Match resource templates in linear time and screen the URI a proxy forwards by [@zzstoatzz](https://github.com/zzstoatzz), [@visionxstack](https://github.com/visionxstack), [@alpaylan](https://github.com/alpaylan), and [@rishid](https://github.com/rishid) in [#7616](https://github.com/PrefectHQ/fastmcp/pull/7616)
+
+### Fixes 🐞
+
+* ts: bound the introspection body read with the verifier's deadline by [@zzstoatzz](https://github.com/zzstoatzz) in [#7439](https://github.com/PrefectHQ/fastmcp/pull/7439)
+* Release fastmcp-ts 1.19.1 by [@zzstoatzz](https://github.com/zzstoatzz) in [#7441](https://github.com/PrefectHQ/fastmcp/pull/7441)
+* Coerce type-list CLI values like the equivalent anyOf by [@1SS28](https://github.com/1SS28) in [#7387](https://github.com/PrefectHQ/fastmcp/pull/7387)
+* Do not return an empty OpenAPI response body as a blob by [@DavitGamtenadze](https://github.com/DavitGamtenadze) in [#7488](https://github.com/PrefectHQ/fastmcp/pull/7488)
+* Require truststore 0.10.5 or newer with the mcp extra by [@zzstoatzz](https://github.com/zzstoatzz) in [#7509](https://github.com/PrefectHQ/fastmcp/pull/7509)
+* Include inputSchema for events without subscription parameters by [@jakekaplan](https://github.com/jakekaplan) in [#7580](https://github.com/PrefectHQ/fastmcp/pull/7580)
+* Accept object variants in alternate OpenAPI success responses by [@asts-top](https://github.com/asts-top) in [#7584](https://github.com/PrefectHQ/fastmcp/pull/7584)
+* Refuse cached results for components disabled after caching by [@DavitGamtenadze](https://github.com/DavitGamtenadze) in [#7592](https://github.com/PrefectHQ/fastmcp/pull/7592)
+* Fix proxy ping for 2025-11-25 clients against a modern backend (#7082) by [@ar70n](https://github.com/ar70n) in [#7454](https://github.com/PrefectHQ/fastmcp/pull/7454)
+* fix(tasks): revalidate leg before inlining completed result by [@BlueX888](https://github.com/BlueX888) in [#7409](https://github.com/PrefectHQ/fastmcp/pull/7409)
+* fix(code_mode): fail loudly when a tool returns input_required by [@Mandy8639](https://github.com/Mandy8639) and [@jacob-villar](https://github.com/jacob-villar) in [#7301](https://github.com/PrefectHQ/fastmcp/pull/7301)
+* Send one-option elicitation choices as a one-item enum by [@zzstoatzz](https://github.com/zzstoatzz) in [#7310](https://github.com/PrefectHQ/fastmcp/pull/7310)
+* Require pydocket 0.33.1 so a list or dict default cannot stop the worker by [@azain47](https://github.com/azain47) in [#6935](https://github.com/PrefectHQ/fastmcp/pull/6935)
+* Keep namespaced file URIs readable through proxies and re-mounts by [@AshtonScalise](https://github.com/AshtonScalise) in [#7473](https://github.com/PrefectHQ/fastmcp/pull/7473)
+* Handle boolean property schemas in the CLI by [@zzstoatzz](https://github.com/zzstoatzz) and [@lj1166](https://github.com/lj1166) in [#7609](https://github.com/PrefectHQ/fastmcp/pull/7609)
+* Fix client exits ignored after contexts cross long-lived tasks by [@zzstoatzz](https://github.com/zzstoatzz), [@cavalcanticampos](https://github.com/cavalcanticampos), and [@dsfaccini](https://github.com/dsfaccini) in [#7606](https://github.com/PrefectHQ/fastmcp/pull/7606)
+* Return text OpenAPI responses that look like JSON scalars as text by [@zzstoatzz](https://github.com/zzstoatzz) and [@DavitGamtenadze](https://github.com/DavitGamtenadze) in [#7607](https://github.com/PrefectHQ/fastmcp/pull/7607)
+* Accept the updated issuer in AWSCognitoProvider by [@zzstoatzz](https://github.com/zzstoatzz) and [@ItsSpirax](https://github.com/ItsSpirax) in [#7608](https://github.com/PrefectHQ/fastmcp/pull/7608)
+* Let the events client list events from 4.2.10 servers by [@zzstoatzz](https://github.com/zzstoatzz) in [#7611](https://github.com/PrefectHQ/fastmcp/pull/7611)
+* Resolve root schema references to the generated class by [@zzstoatzz](https://github.com/zzstoatzz) and [@ar-ramchandra](https://github.com/ar-ramchandra) in [#7613](https://github.com/PrefectHQ/fastmcp/pull/7613)
+* Refresh stored OAuth tokens at the server that issued them by [@zzstoatzz](https://github.com/zzstoatzz) and [@yedlurisrinu](https://github.com/yedlurisrinu) in [#7614](https://github.com/PrefectHQ/fastmcp/pull/7614)
+* Check that a component is still visible before serving results derived from it by [@zzstoatzz](https://github.com/zzstoatzz), [@ZSH402](https://github.com/ZSH402), [@DavitGamtenadze](https://github.com/DavitGamtenadze), [@andivlad-talentia](https://github.com/andivlad-talentia), [@Prawira97](https://github.com/Prawira97), and [@Epsilon0xCell](https://github.com/Epsilon0xCell) in [#7617](https://github.com/PrefectHQ/fastmcp/pull/7617)
+* Keep sessions and background tasks with the caller and tool they belong to by [@zzstoatzz](https://github.com/zzstoatzz), [@visionxstack](https://github.com/visionxstack), [@deepakrbharadwaj](https://github.com/deepakrbharadwaj), [@adityasunny06help-coder](https://github.com/adityasunny06help-coder), and [@lukmansaputra](https://github.com/lukmansaputra) in [#7612](https://github.com/PrefectHQ/fastmcp/pull/7612)
+
+### Docs 📚
+
+* Docs: compare FastMCP authorization and Arcade tool permissions (CON-272) by [@C00ldudeNoonan](https://github.com/C00ldudeNoonan) in [#7432](https://github.com/PrefectHQ/fastmcp/pull/7432)
+* Docs: connect FastMCP tools to Microsoft Copilot Studio (CON-274) by [@C00ldudeNoonan](https://github.com/C00ldudeNoonan) in [#7434](https://github.com/PrefectHQ/fastmcp/pull/7434)
+* Revert the Arcade comparison docs page by [@zzstoatzz](https://github.com/zzstoatzz) in [#7510](https://github.com/PrefectHQ/fastmcp/pull/7510)
+* Remove the Copilot Studio page and trim Tools page app examples by [@zzstoatzz](https://github.com/zzstoatzz) in [#7511](https://github.com/PrefectHQ/fastmcp/pull/7511)
+* docs: say what the docs are for by [@zzstoatzz](https://github.com/zzstoatzz) in [#7514](https://github.com/PrefectHQ/fastmcp/pull/7514)
+* Update docs banner for FastMCP 4.2 by [@zzstoatzz](https://github.com/zzstoatzz) in [#7447](https://github.com/PrefectHQ/fastmcp/pull/7447)
+* Trim the client timeout tutorial and a pinned version from the docs by [@zzstoatzz](https://github.com/zzstoatzz) in [#7513](https://github.com/PrefectHQ/fastmcp/pull/7513)
+* docs: add v4.2.11a1 changelog entries by [@jakekaplan](https://github.com/jakekaplan) in [#7595](https://github.com/PrefectHQ/fastmcp/pull/7595)
+
+### Other Changes 🦾
+
+* Flag issues and PRs that miss the issue and PR format by [@zzstoatzz](https://github.com/zzstoatzz) in [#7465](https://github.com/PrefectHQ/fastmcp/pull/7465)
+* Refresh example, triage and CI dependency pins by [@zzstoatzz](https://github.com/zzstoatzz) in [#7508](https://github.com/PrefectHQ/fastmcp/pull/7508)
+* Cut unused triage pieces and move every plan to schema 0.5 by [@zzstoatzz](https://github.com/zzstoatzz) in [#7527](https://github.com/PrefectHQ/fastmcp/pull/7527)
+* Show the SDK conformance table on the status page by [@zzstoatzz](https://github.com/zzstoatzz) in [#7556](https://github.com/PrefectHQ/fastmcp/pull/7556)
+
+## New Contributors
+
+* @1SS28 made their first contribution in [#7387](https://github.com/PrefectHQ/fastmcp/pull/7387)
+* @DavitGamtenadze made their first contribution in [#7488](https://github.com/PrefectHQ/fastmcp/pull/7488)
+* @ar70n made their first contribution in [#7454](https://github.com/PrefectHQ/fastmcp/pull/7454)
+* @Mandy8639 made their first contribution in [#7301](https://github.com/PrefectHQ/fastmcp/pull/7301)
+* @azain47 made their first contribution in [#6935](https://github.com/PrefectHQ/fastmcp/pull/6935)
+* @AshtonScalise made their first contribution in [#7473](https://github.com/PrefectHQ/fastmcp/pull/7473)
+* @jacob-villar made their first contribution in [#7301](https://github.com/PrefectHQ/fastmcp/pull/7301)
+* @lj1166 made their first contribution in [#7609](https://github.com/PrefectHQ/fastmcp/pull/7609)
+* @cavalcanticampos made their first contribution in [#7606](https://github.com/PrefectHQ/fastmcp/pull/7606)
+* @ItsSpirax made their first contribution in [#7608](https://github.com/PrefectHQ/fastmcp/pull/7608)
+* @visionxstack made their first contribution in [#7612](https://github.com/PrefectHQ/fastmcp/pull/7612)
+* @deepakrbharadwaj made their first contribution in [#7612](https://github.com/PrefectHQ/fastmcp/pull/7612)
+* @adityasunny06help-coder made their first contribution in [#7612](https://github.com/PrefectHQ/fastmcp/pull/7612)
+* @lukmansaputra made their first contribution in [#7612](https://github.com/PrefectHQ/fastmcp/pull/7612)
+* @yedlurisrinu made their first contribution in [#7614](https://github.com/PrefectHQ/fastmcp/pull/7614)
+* @frostyhand made their first contribution in [#7615](https://github.com/PrefectHQ/fastmcp/pull/7615)
+* @gmyuval made their first contribution in [#7615](https://github.com/PrefectHQ/fastmcp/pull/7615)
+* @ZSH402 made their first contribution in [#7617](https://github.com/PrefectHQ/fastmcp/pull/7617)
+* @andivlad-talentia made their first contribution in [#7617](https://github.com/PrefectHQ/fastmcp/pull/7617)
+* @Prawira97 made their first contribution in [#7617](https://github.com/PrefectHQ/fastmcp/pull/7617)
+* @Epsilon0xCell made their first contribution in [#7617](https://github.com/PrefectHQ/fastmcp/pull/7617)
+
+**Full Changelog**: [v4.2.10...v4.2.11](https://github.com/PrefectHQ/fastmcp/compare/v4.2.10...v4.2.11)
+
+**v3.4.17**
+
+2026-12-22
+
+**[v3.4.17: Special Delivery](https://github.com/PrefectHQ/fastmcp/releases/tag/v3.4.17)**
+
+This release ships security fixes for the client, OAuth servers, background tasks, resource templates and response caching. FastMCP's OAuth routes answer request bodies over 4 MiB with 413. The client refreshes a stored token only at the server that issued it, and starts a new login when it can't discover that server after a restart. `ResponseCachingMiddleware` looks a component up again before serving its cached result, so disabling or hiding it takes effect immediately.
+
+**When two mounts share a name for a task component**, a background task now runs the first one, as a direct call does. It used to run the last. Mount with a `namespace` to keep names apart. Generative UI code runs in its own sandbox for each call and stops after 60 seconds.
+
+Thanks to our 7 contributors.
+
+### Enhancements ✨
+
+* \[3.x] Limit request bodies on every OAuth route by [@zzstoatzz](https://github.com/zzstoatzz) and [@visionxstack](https://github.com/visionxstack) in [#7620](https://github.com/PrefectHQ/fastmcp/pull/7620)
+* \[3.x] Match resource templates in linear time by [@zzstoatzz](https://github.com/zzstoatzz) and [@visionxstack](https://github.com/visionxstack) in [#7621](https://github.com/PrefectHQ/fastmcp/pull/7621)
+
+### Fixes 🐞
+
+* \[3.x] Resolve root schema references to the generated class by [@zzstoatzz](https://github.com/zzstoatzz) and [@ar-ramchandra](https://github.com/ar-ramchandra) in [#7618](https://github.com/PrefectHQ/fastmcp/pull/7618)
+* \[3.x] Look components up again before serving cached results by [@zzstoatzz](https://github.com/zzstoatzz), [@ZSH402](https://github.com/ZSH402), [@DavitGamtenadze](https://github.com/DavitGamtenadze), and [@andivlad-talentia](https://github.com/andivlad-talentia) in [#7622](https://github.com/PrefectHQ/fastmcp/pull/7622)
+* \[3.x] Run the task component a call resolves to when mounts share a name by [@zzstoatzz](https://github.com/zzstoatzz) and [@visionxstack](https://github.com/visionxstack) in [#7623](https://github.com/PrefectHQ/fastmcp/pull/7623)
+* \[3.x] Refresh stored OAuth tokens at the server that issued them by [@zzstoatzz](https://github.com/zzstoatzz) and [@yedlurisrinu](https://github.com/yedlurisrinu) in [#7619](https://github.com/PrefectHQ/fastmcp/pull/7619)
+
+**Full Changelog**: [v3.4.16...v3.4.17](https://github.com/PrefectHQ/fastmcp/compare/v3.4.16...v3.4.17)
+
+**v4.2.11a1**
+
+2026-12-21
+
+**[v4.2.11a1: Event Horizon](https://github.com/PrefectHQ/fastmcp/releases/tag/v4.2.11a1)**
+
+Events can now span processes. `RemoteEventLog` points `emit()` and `events/poll` at one HTTP service, so a client resumes from its cursor whichever replica answers and across restarts. Set `FASTMCP_EVENTS_REMOTE_URL` to select it without changing server code; an explicit `log=` still wins. Events without subscription parameters now advertise an empty `inputSchema`, which the TypeScript client requires, and the Python client now rejects an `events/list` entry that omits `inputSchema` or `payloadSchema`, as the spec does.
+
+**`ProxyProvider` now holds one backend session per frontend request.** A proxied call with a cold component cache connects to the backend once instead of twice, and concurrent requests get separate sessions. If your client factory returns the same disconnected client to every request and you relied on concurrent requests sharing its session, pass `session_scope="operation"` to keep the old behavior.
+
+`OAuthProxy` accepts workload authorization grants, so an unattended agent can call a server as itself without client registration: configure `workload_grant=WorkloadGrant(...)` from `fastmcp.experimental.auth`. The `mcp` extra now requires truststore 0.10.5 or newer, which closes a certificate verification gap in earlier versions on macOS and Windows. This prerelease also decodes `type`-list arguments in `fastmcp call` the way it decodes `anyOf`, and returns an empty OpenAPI response body as empty text instead of a blob.
+
+Thanks to our 5 contributors, including 1 first-time contributor.
+
+### Breaking Changes ⚠️
+
+* Reuse proxy backend sessions within requests by [@jakekaplan](https://github.com/jakekaplan) in [#4860](https://github.com/PrefectHQ/fastmcp/pull/4860)
+
+### Enhancements ✨
+
+* Exempt urllib3 from the dependency cooldown and lock 2.8.1 by [@zzstoatzz](https://github.com/zzstoatzz) in [#7512](https://github.com/PrefectHQ/fastmcp/pull/7512)
+* Show one current triage review per PR by [@zzstoatzz](https://github.com/zzstoatzz) in [#7449](https://github.com/PrefectHQ/fastmcp/pull/7449)
+* Accept workload authorization grants on the OAuth proxy by [@zzstoatzz](https://github.com/zzstoatzz) in [#7517](https://github.com/PrefectHQ/fastmcp/pull/7517)
+* Show SDK conformance as a grid of cells by [@zzstoatzz](https://github.com/zzstoatzz) in [#7557](https://github.com/PrefectHQ/fastmcp/pull/7557)
+* Support the MCP Events extension in the TypeScript client by [@jakekaplan](https://github.com/jakekaplan) in [#7574](https://github.com/PrefectHQ/fastmcp/pull/7574)
+* Release fastmcp-ts 1.20.0 by [@jakekaplan](https://github.com/jakekaplan) in [#7576](https://github.com/PrefectHQ/fastmcp/pull/7576)
+* Add RemoteEventLog for sharing emitted events over HTTP by [@jakekaplan](https://github.com/jakekaplan) in [#7546](https://github.com/PrefectHQ/fastmcp/pull/7546)
+
+### Fixes 🐞
+
+* ts: bound the introspection body read with the verifier's deadline by [@zzstoatzz](https://github.com/zzstoatzz) in [#7439](https://github.com/PrefectHQ/fastmcp/pull/7439)
+* Release fastmcp-ts 1.19.1 by [@zzstoatzz](https://github.com/zzstoatzz) in [#7441](https://github.com/PrefectHQ/fastmcp/pull/7441)
+* Coerce type-list CLI values like the equivalent anyOf by [@1SS28](https://github.com/1SS28) in [#7387](https://github.com/PrefectHQ/fastmcp/pull/7387)
+* Do not return an empty OpenAPI response body as a blob by [@DavitGamtenadze](https://github.com/DavitGamtenadze) in [#7488](https://github.com/PrefectHQ/fastmcp/pull/7488)
+* Require truststore 0.10.5 or newer with the mcp extra by [@zzstoatzz](https://github.com/zzstoatzz) in [#7509](https://github.com/PrefectHQ/fastmcp/pull/7509)
+* Include inputSchema for events without subscription parameters by [@jakekaplan](https://github.com/jakekaplan) in [#7580](https://github.com/PrefectHQ/fastmcp/pull/7580)
+
+### Docs 📚
+
+* Docs: compare FastMCP authorization and Arcade tool permissions (CON-272) by [@C00ldudeNoonan](https://github.com/C00ldudeNoonan) in [#7432](https://github.com/PrefectHQ/fastmcp/pull/7432)
+* Docs: connect FastMCP tools to Microsoft Copilot Studio (CON-274) by [@C00ldudeNoonan](https://github.com/C00ldudeNoonan) in [#7434](https://github.com/PrefectHQ/fastmcp/pull/7434)
+* Revert the Arcade comparison docs page by [@zzstoatzz](https://github.com/zzstoatzz) in [#7510](https://github.com/PrefectHQ/fastmcp/pull/7510)
+* Remove the Copilot Studio page and trim Tools page app examples by [@zzstoatzz](https://github.com/zzstoatzz) in [#7511](https://github.com/PrefectHQ/fastmcp/pull/7511)
+* docs: say what the docs are for by [@zzstoatzz](https://github.com/zzstoatzz) in [#7514](https://github.com/PrefectHQ/fastmcp/pull/7514)
+* Update docs banner for FastMCP 4.2 by [@zzstoatzz](https://github.com/zzstoatzz) in [#7447](https://github.com/PrefectHQ/fastmcp/pull/7447)
+* Trim the client timeout tutorial and a pinned version from the docs by [@zzstoatzz](https://github.com/zzstoatzz) in [#7513](https://github.com/PrefectHQ/fastmcp/pull/7513)
+
+### Other Changes 🦾
+
+* Flag issues and PRs that miss the issue and PR format by [@zzstoatzz](https://github.com/zzstoatzz) in [#7465](https://github.com/PrefectHQ/fastmcp/pull/7465)
+* Refresh example, triage and CI dependency pins by [@zzstoatzz](https://github.com/zzstoatzz) in [#7508](https://github.com/PrefectHQ/fastmcp/pull/7508)
+* Cut unused triage pieces and move every plan to schema 0.5 by [@zzstoatzz](https://github.com/zzstoatzz) in [#7527](https://github.com/PrefectHQ/fastmcp/pull/7527)
+* Show the SDK conformance table on the status page by [@zzstoatzz](https://github.com/zzstoatzz) in [#7556](https://github.com/PrefectHQ/fastmcp/pull/7556)
+
+## New Contributors
+
+* @DavitGamtenadze made their first contribution in [#7488](https://github.com/PrefectHQ/fastmcp/pull/7488)
+
+**Full Changelog**: [v4.2.10...v4.2.11a1](https://github.com/PrefectHQ/fastmcp/compare/v4.2.10...v4.2.11a1)
 
 **v4.2.10**
 
@@ -36795,6 +37041,10 @@ Simple, scoped bug fixes, documentation improvements, and authentication provide
 
 FastMCP prioritizes readable Python, clear APIs, and fixes at the source of a problem. A working implementation can still be unsuitable if it changes an intentional contract or adds a workaround that the framework must maintain indefinitely.
 
+### Issue and PR format
+
+Every issue says which library it is about, Python or TypeScript, and what happened or what you want. The issue forms ask for both. If you file an issue another way, copy the form's headings, starting with a `### Library` section. Pull requests from outside the maintainer team keep the template's Description section and link their issue. The [format](https://github.com/PrefectHQ/fastmcp/blob/main/CONTRIBUTING.md#issue-and-pr-format) has the details. An item missing part of it gets the `needs:format` label and a comment listing what is missing; editing the description clears both.
+
 ### Issues and assignment
 
 External PRs must link an issue with an auto-close keyword such as `Fixes #123`. The author must also be assigned to that issue, unless it carries the `prs welcome` label. A PR that doesn't meet both conditions is closed automatically. The issue stays open as your report, and the PR reopens on its own once the link is present and a maintainer assigns you.
@@ -36866,6 +37116,12 @@ it. Repository-wide configuration changes may also need `uv run prek run --all-f
 
 Document new capabilities and changes to public behavior alongside the implementation. Explain the use case before the code, include imports, and keep examples runnable. Add new pages to `docs/docs.json` so they appear in navigation. When a setting changes, update `docs/more/settings.mdx`.
 
+### What the docs are for
+
+The docs are for people building with FastMCP. Each page helps a reader do something with the library or understand how it behaves. Each example is the smallest runnable snippet that shows the idea.
+
+More documentation is not better documentation. A page earns its place by answering a question readers actually have, usually one that has come up in an issue or discussion. Opinions about FastMCP, comparisons with other tools, and stories about who uses it belong on the blog.
+
 Edit source docstrings for API-reference changes. Do not manually edit `docs/python-sdk/`, `docs/public/schemas/`, or the generated MCP server configuration schema; automation maintains those outputs. The `docs/v2/` and `docs/v3/` trees are frozen version snapshots, apart from maintenance release changelog entries.
 
 Check documentation links and examples from the repository root:
@@ -36891,7 +37147,7 @@ Read review-bot comments and maintainer replies, evaluate concrete findings, and
 
 The [public backlog dashboard](https://prefecthq.github.io/fastmcp/) charts open issues and PRs, incoming work, and closure outcomes. Backlog snapshots update every 30 minutes; older reconstructed counts and the limits of closure history are identified on the page. The [maintenance status page](https://prefecthq.github.io/fastmcp/operations.html) reports automation health and the contributor queue twice a day. Check its timestamp before treating a status as current. The accompanying `status.json` uses the `fastmcp-maintenance/1` schema; `idle` means there was nothing to do, while `degraded` means a run failed.
 
-Automation labels and deduplicates issues, enforces the contribution gate, explains CI failures, and checks new dependency releases nightly. Issues marked as duplicates close automatically after three days without further activity, and reports still missing a reproduction close after seven days without an author reply. Maintainers can request work with `/marvin`. A separate triage agent reproduces reported bugs and reviews pull requests into `main`, posting a comment-only review: a contributor's PR along with the issue it fixes, and a maintainer's PR each time it gets a new commit while it is ready for review (drafts are skipped). Maintainers merge only after its most recent review covers the PR's latest commit. When its review finds a gate-closed PR to be a sound fix for the issue, the agent assigns the PR's author, which reopens the PR for review. It does not approve or merge.
+Automation labels issues and PRs, points out duplicate issues, enforces the contribution gate, and checks new dependency releases nightly. Issues marked as duplicates close automatically after three days without further activity, and reports still missing a reproduction close after seven days without an author reply. A separate triage agent reproduces reported bugs and reviews pull requests into `main`, posting a comment-only review: a contributor's PR along with the issue it fixes, and a maintainer's PR each time it gets a new commit while it is ready for review (drafts are skipped). Each new review folds its earlier ones, so a PR shows one current review. Maintainers merge only after its most recent review covers the PR's latest commit. When its review finds a gate-closed PR to be a sound fix for the issue, the agent assigns the PR's author, which reopens the PR for review. It does not approve or merge.
 
 Maintainers decide assignments, merge readiness, changes to supported behavior or APIs, releases, and security-report classification. Release publishing and docs deployment run automatically after the corresponding maintainer actions; see [Releases](/docs/development/releases#creating-releases).
 
@@ -45768,6 +46024,10 @@ to release that capacity. Stateless HTTP does not use the session pool.
 | - | - | - | - |
 | `FASTMCP_TELEMETRY_MODE` | `Literal["native", "propagation_only", "off"]` | `native` | Controls FastMCP's native [OpenTelemetry instrumentation](/docs/servers/telemetry). `native` emits FastMCP's MCP spans and propagates trace context; because FastMCP uses only the OpenTelemetry API, this costs almost nothing unless an SDK and exporter are configured. `propagation_only` keeps `_meta` trace propagation and still parents downstream spans from the incoming context, but emits none of FastMCP's own spans, so another instrumentation layer can own the MCP span hierarchy. `off` is a full pass-through: no spans, and no trace context extracted or attached. |
 
+## Events
+
+`FASTMCP_EVENTS_REMOTE_URL` sets the base URL of a [shared HTTP event log](/docs/servers/events#keeping-the-log-over-http) for `fastmcp-events`. An explicit `EventsExtension(log=...)` takes precedence. With neither configured, the log lives in memory.
+
 ## Tasks (Docket)
 
 Task settings (the `FASTMCP_DOCKET_` and `FASTMCP_TASKS_` variables) live in the optional `fastmcp-tasks` package. See [server tasks](/docs/servers/tasks) for configuration, including `FASTMCP_TASKS_ENCRYPTION_KEY` for [encrypting task snapshots at rest](/docs/servers/tasks#credentials-at-rest).
@@ -49981,6 +50241,36 @@ def run_query(sql: Textarea) -> str:
 Source: https://gofastmcp.com/docs/updates
 
 Summaries of each FastMCP release, with links to the full release notes on GitHub.
+
+**FastMCP 4.2.11**
+
+December 22, 2026
+
+> [card] [FastMCP v4.2.11: Mistaken Identity](https://github.com/PrefectHQ/fastmcp/releases/tag/v4.2.11)
+>
+> This release ships security fixes for the client, background tasks, OAuth servers, resource templates and response caching. Upgrade `fastmcp-tasks` along with `fastmcp` if you run tools as tasks. FastMCP 3.x users should upgrade to 3.4.17.
+>
+> Thanks to our 30 contributors, including 21 first-time contributors.
+
+**FastMCP 3.4.17**
+
+December 22, 2026
+
+> [card] [FastMCP v3.4.17: Special Delivery](https://github.com/PrefectHQ/fastmcp/releases/tag/v3.4.17)
+>
+> This release ships security fixes for the client, OAuth servers, background tasks, resource templates and response caching. FastMCP's OAuth routes answer request bodies over 4 MiB with 413. The client refreshes a stored token only at the server that issued it, and starts a new login when it can't discover that server after a restart. `ResponseCachingMiddleware` looks a component up again before serving its cached result, so disabling or hiding it takes effect immediately.
+>
+> Thanks to our 7 contributors.
+
+**FastMCP 4.2.11a1**
+
+December 21, 2026
+
+> [card] [FastMCP v4.2.11a1: Event Horizon](https://github.com/PrefectHQ/fastmcp/releases/tag/v4.2.11a1)
+>
+> Events can now span processes. `RemoteEventLog` points `emit()` and `events/poll` at one HTTP service, so a client resumes from its cursor whichever replica answers and across restarts. Set `FASTMCP_EVENTS_REMOTE_URL` to select it without changing server code; an explicit `log=` still wins. Events without subscription parameters now advertise an empty `inputSchema`, which the TypeScript client requires, and the Python client now rejects an `events/list` entry that omits `inputSchema` or `payloadSchema`, as the spec does.
+>
+> Thanks to our 5 contributors, including 1 first-time contributor.
 
 **FastMCP 4.2.10**
 
